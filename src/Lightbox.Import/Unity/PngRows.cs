@@ -10,6 +10,9 @@ namespace Lightbox.Import.Unity;
 /// </summary>
 public sealed class PngUnsupportedException(string message) : FormatException(message);
 
+/// <summary>One PNG chunk as stored: its four-letter type and its data.</summary>
+public sealed record PngChunk(string Type, byte[] Data);
+
 /// <summary>
 /// Reads a PNG one row at a time, top to bottom, as 8-bit RGBA (Q301).
 /// </summary>
@@ -55,6 +58,17 @@ public sealed class PngRows : IDisposable
     public int Height { get; }
     public bool HasAlpha => _bpp == 4;
 
+    /// <summary>
+    /// Every chunk between the header and the image data, in file order, when
+    /// <see cref="Open"/> was asked to keep them; empty otherwise. A writer that
+    /// copies these keeps the file's colour chunks (gAMA, sRGB, iCCP, pHYs …),
+    /// which must come before the image data and change how it is shown.
+    /// </summary>
+    public IReadOnlyList<PngChunk> Chunks { get; private init; } = [];
+
+    /// <summary>The most chunk data <see cref="Open"/> keeps, all chunks together.</summary>
+    public const int MaxKeptChunkBytes = 16 * 1024 * 1024;
+
     private PngRows(Stream source, string label, int width, int height, int bpp, (int Length, byte[] Type) firstIdat)
     {
         _label = label;
@@ -70,7 +84,11 @@ public sealed class PngRows : IDisposable
     /// <summary>Reads the header and every chunk up to the image data.</summary>
     /// <exception cref="PngUnsupportedException">A valid PNG of a kind this does not read.</exception>
     /// <exception cref="FormatException">Not a PNG, or damaged.</exception>
-    public static PngRows Open(Stream source, string label)
+    public static PngRows Open(Stream source, string label) => Open(source, label, keepChunks: false);
+
+    /// <inheritdoc cref="Open(Stream, string)"/>
+    /// <param name="keepChunks">Keep the chunks before the image data in <see cref="Chunks"/>.</param>
+    public static PngRows Open(Stream source, string label, bool keepChunks)
     {
         Span<byte> sig = stackalloc byte[8];
         if (!ReadFully(source, sig) || !sig.SequenceEqual(Signature))
@@ -91,12 +109,21 @@ public sealed class PngRows : IDisposable
         if (interlace == 1)
             throw new PngUnsupportedException($"{label}: an interlaced PNG; its rows do not arrive in order.");
 
+        var kept = new List<PngChunk>();
+        long keptBytes = 0;
         while (true)
         {
-            var (clen, ctype, _) = ReadChunk(source, label, keep: false, stopAtIdat: true);
+            var (clen, ctype, cdata) = ReadChunk(source, label, keep: keepChunks, stopAtIdat: true);
             var t = ctype.AsSpan();
             if (t.SequenceEqual("IDAT"u8))
-                return new PngRows(source, label, width, height, colour == 6 ? 4 : 3, (clen, ctype));
+                return new PngRows(source, label, width, height, colour == 6 ? 4 : 3, (clen, ctype)) { Chunks = kept };
+            if (keepChunks && !t.SequenceEqual("IEND"u8))
+            {
+                keptBytes += cdata.Length;
+                if (keptBytes > MaxKeptChunkBytes)
+                    throw new FormatException($"{label}: more than {MaxKeptChunkBytes / (1024 * 1024)} MB of chunks before the image data.");
+                kept.Add(new PngChunk(System.Text.Encoding.ASCII.GetString(ctype), cdata));
+            }
             if (t.SequenceEqual("IEND"u8))
                 throw new FormatException($"{label}: the PNG has no image data.");
             if (t.SequenceEqual("tRNS"u8))

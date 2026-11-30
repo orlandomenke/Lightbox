@@ -779,7 +779,7 @@ public static class SpriteSheetExporter
     /// layer would make every frame's ink bounds the whole canvas and turn
     /// trimming into a no-op that looks like it worked.
     /// </summary>
-    private static SKImage ComposeFrame(
+    internal static SKImage ComposeFrame(
         Scene scene, FrameBitmapCache cache, int index, HashSet<string> skipLayerIds)
     {
         using var hold = cache.HoldFetches(); // B392
