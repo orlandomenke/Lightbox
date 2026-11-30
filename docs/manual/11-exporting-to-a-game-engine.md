@@ -188,10 +188,26 @@ re-solve anything. A document with no rig writes neither file.
 The other direction: a game whose characters run on placeholder animation, and
 you redrawing it clip by clip without ever leaving the game broken.
 
-*Planned:* opening a Unity project's clips from inside Lightbox — linking the
-project and picking clips from a docker. Until that lands, a clip document comes
-from the importer through an agent or a script; what follows is what happens
-once you have one.
+Open the **Game clips** panel from **View ▸ Dockers ▸ Game clips** — it is not
+in any workspace until you ask for it. **Link…** picks the Unity project (the
+folder with `Assets` and `ProjectSettings` in it). With a Lightbox project
+open, the link is remembered for that project on this computer, so reopening it
+finds the game again; without one it lasts until you quit. The project file
+itself only notes that it draws for a Unity game — never where the game is — so
+sharing or committing the project publishes no folder of yours, and a teammate
+opening it is asked to link their own copy. The game folder has to be on this
+computer: a network share or network drive is refused, because Lightbox never
+connects out to read one. **Rescan** reads the game again after you add clips or
+re-cut a sheet in Unity.
+
+The panel lists every sprite clip by folder — usually one folder per character
+— with its length and rate, and says when a clip shares sprites with others
+(redrawing one changes them all). Tick the clips to work on and press **Open
+selected**: each opens as its own document named after the clip, inside the
+project when one is open. A clip that cannot open is named with the reason;
+the others still open.
+
+*Planned:* asking for clips and previews through an agent (the MCP tools).
 
 A clip opens with the game's own sprites on a locked, dimmed **Placeholder**
 layer that is never exported, and an empty **Drawing** layer above it, timed the
@@ -203,8 +219,8 @@ that would export is what goes back.
 **File ▸ Write back to game…** opens a window that previews and writes nothing
 until you say so:
 
-- **Game project** — the Unity folder the clip came from. Lightbox remembers the
-  last one for the session; **Browse…** picks another. A folder without the clip
+- **Game project** — the Unity folder the clip came from: the linked one, or
+  the last one used this session; **Browse…** picks another. A folder without the clip
   in it is said so, by name.
 - **One row per sprite** — the cell as the game shows it now beside the cell as
   it will be, which frames show it, and what will happen to it:

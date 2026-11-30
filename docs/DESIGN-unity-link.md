@@ -1,6 +1,6 @@
 # Linking a Unity project — open a game's clips, redraw them, write them back
 
-Status: **steps 1–4 built** (read, open, write-back core, the dialog); the project link, clips docker and MCP are not. Decisions: Q300, Q301. Pillar 5 (one-click export to
+Status: **steps 1–4 and 5a built** (read, open, write-back core, the dialog, the project link and clips docker); the MCP tools are not. Decisions: Q300, Q301. Pillar 5 (one-click export to
 game engines) gains its first *inbound* half.
 
 ## The job
@@ -169,10 +169,11 @@ that the plan above did not:
 
 ## The link record
 
-On the **project** manifest, absent until set (optional-settings rule):
+On the **project** manifest, absent until set (optional-settings rule) — and,
+since Q302, the engine only; the folder is in each artist's own settings:
 
 ```json
-"gameLink": { "engine": "unity", "root": "C:/…/MyGame" }
+"gameLink": { "engine": "unity" }
 ```
 
 On each **document** opened from it, also absent otherwise:
@@ -191,8 +192,8 @@ On each **document** opened from it, also absent otherwise:
 artist edited it in Unity, or another document wrote the same atlas) and stops
 rather than overwriting someone else's work.
 
-The root is stored as given; the document stores project-relative paths only,
-so the pair survives the game project moving.
+The document stores game-project-relative paths only, so it survives the game
+moving and works on every machine once each artist has linked their own copy.
 
 ## Writing back — the part that must not go wrong
 
@@ -299,6 +300,38 @@ build settled that the plan above did not:
   suggestion in the editor.
 - **A write marks the tab changed**, so the record's new hashes are saved; a
   part-way write that replaced anything does too.
+
+**Built 2026-11-30 (step 5a): `GameLink` and the game clips docker.** What
+the build settled:
+
+- **The folder is not in the project (Q302).** The plan stored the root on the
+  manifest "as given"; the sensitivity review showed what that costs — a shared
+  or committed project publishes the artist's account and folder layout, and a
+  project someone sends can name any folder, a network share included. So the
+  folder lives in the artist's own settings (`AppSettings.GameLinks`, by project
+  id); the manifest's `gameLink` says only that the project draws for a Unity
+  game, absent until linked, and a project from another machine asks for the
+  game here.
+- **Local folders only (Q303).** `GameFolder.Problem` refuses UNC, device and
+  network-drive paths from the string alone, before anything looks at the
+  folder: on Windows merely asking whether `\\host\share` exists sends the
+  artist's credentials to that host.
+- **The link is reachable without a project.** Without one it lasts the session.
+  A project's link never leaks into the session or into another project.
+- **Linking saves nothing.** The settings are written; the project is only
+  marked changed for its `gameLink` marker, so a link never commits unsaved
+  documents. Rescan and the docker being shown read the link and never change it.
+- **Unknown project keys survive (Q304)**: the manifest now carries keys a newer
+  build wrote, as documents do, so an older build's save keeps the marker.
+- **No thumbnail strip yet.** The design listed one per clip; it means decoding
+  every clip's first sprite out of its atlas, which is a cost worth measuring on
+  a real project before paying it in a docker. Each row says its length, rate
+  and which clips share its sprites.
+- **The docker reads the game when it is shown**, and again when the link names
+  another folder (a project opened since); **Rescan** is the manual way.
+- **MCP is its own branch.** It touches the agent surface, which charter gate
+  G12 sends to the ai-engineer and art-director pair, and the docker does not
+  depend on it.
 
 ## What is deliberately not in this
 
