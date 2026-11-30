@@ -127,7 +127,7 @@
     <controls:ScaledChrome DockPanel.Dock="Top"><Border x:Name="TitleBar" Height="34"
             Background="{DynamicResource BackgroundSecondaryBrush}"
             BorderBrush="{DynamicResource BackgroundPrimaryBrush}" BorderThickness="0,0,0,1"
-            PointerPressed="OnTitleBarPressed" DoubleTapped="OnTitleBarDoubleTapped">
+            PointerPressed="OnTitleBarPressed" PointerMoved="OnTitleBarMoved" PointerReleased="OnTitleBarReleased" PointerCaptureLost="OnTitleBarCaptureLost" DoubleTapped="OnTitleBarDoubleTapped">
       <DockPanel>
         <Image DockPanel.Dock="Left" Source="{StaticResource BrandIconDrawing}"
                Width="17" Height="21" Margin="10,0,6,0" VerticalAlignment="Center" />
