@@ -1673,6 +1673,12 @@ public partial class MainViewModel
             return;
         }
         if (!CanEdit(layer, "merge it down") || !CanEdit(below, "merge into it")) return;
+        // Q305: the merged drawing has one placement and one opacity.
+        if (LayerMotionOps.WhyNotMergeable(layer, below) is { } why)
+        {
+            AiStatus = $"Not merged: {why} Clear or match the keys first.";
+            return;
+        }
         var targetIndex = Scene.Layers.FindIndex(l => l.Id == below.Id);
         _editor.Perform(doc =>
         {

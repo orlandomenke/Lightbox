@@ -260,6 +260,34 @@ public static class LayerMotionOps
     public static bool HasKey(Layer layer, LayerChannel channel, int frame) =>
         layer.Motion is { } m && Get(m, channel)?.Keys?.Exists(k => k.Frame == frame) == true;
 
+    /// <summary>
+    /// Whether two layers are placed alike on every frame: the same transform
+    /// keys and pivot, or neither keyed. Opacity is not compared — see
+    /// <see cref="WhyNotMergeable"/>.
+    /// </summary>
+    public static bool SamePlacement(Layer a, Layer b)
+    {
+        static string Of(Layer l) => l.Motion is not { } m || (m.X ?? m.Y ?? m.Rotation ?? m.ScaleX ?? m.ScaleY) is null
+            ? ""
+            : JsonSerializer.Serialize(new { m.X, m.Y, m.Rotation, m.ScaleX, m.ScaleY, m.PivotX, m.PivotY });
+        return Of(a) == Of(b);
+    }
+
+    /// <summary>
+    /// Why merging <paramref name="upper"/> into <paramref name="lower"/> would
+    /// misplace or misfade it, or null when it would not. A merged drawing has
+    /// one placement and the lower layer's opacity, so the upper layer's keys
+    /// must already be the lower's, and its opacity must not be keyed.
+    /// </summary>
+    public static string? WhyNotMergeable(Layer upper, Layer lower)
+    {
+        if (upper.Motion?.Opacity is { IsAnimated: true })
+            return $"“{upper.Name}” has its opacity keyed, and a merged drawing cannot fade on its own.";
+        if (!SamePlacement(upper, lower))
+            return $"“{upper.Name}” and “{lower.Name}” are moved by different keys; merged, every frame would take one of them.";
+        return null;
+    }
+
     /// <summary>The keyed value of one channel, or null when the channel is not keyed.</summary>
     public static EffectParam? Get(LayerMotion motion, LayerChannel channel) => channel switch
     {
