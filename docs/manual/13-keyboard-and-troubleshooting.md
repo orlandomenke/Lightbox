@@ -837,7 +837,7 @@ Not built. Listed so the gap is visible rather than implied.
 - A pose library, and reusable animation cycles
 
 **Interop**
-- PSD import and export
+- PSD export ([opening a PSD](10-saving-and-recovery.md#opening-a-photoshop-file) already works)
 
 **The application**
 - This manual, in the app
