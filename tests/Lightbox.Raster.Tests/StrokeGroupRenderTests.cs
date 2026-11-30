@@ -469,10 +469,16 @@ public class StrokeGroupRenderTests(ITestOutputHelper output)
         return frame;
     }
 
-    [Fact]
+    [Theory]
     [Trait("Category", "Performance")]
-    public void RepaintingARegionThroughAMaskedGroupDoesNotRepaintTheWholeMask()
+    [InlineData(0, 0)]
+    // Paper grown on its left and top: the window is in stroke coordinates and
+    // the mask's reach and clip in the surface's. Before the mask learned the
+    // corner it was rendered whole on every repaint there (leak-hunter).
+    [InlineData(-30, -20)]
+    public void RepaintingARegionThroughAMaskedGroupDoesNotRepaintTheWholeMask(int left, int top)
     {
+        var origin = new SKPointI(left, top);
         // Measured by the perf-warden: the mask was rendered whole on every
         // repaint, so an 80 px undo through a group with a 400-stroke mask
         // cost 965 ms — the mask's size, not the rectangle's (invariant 6).
@@ -492,7 +498,7 @@ public class StrokeGroupRenderTests(ITestOutputHelper output)
                 Group(new StrokeGroup { Strokes = [.. Enumerable.Range(0, 40).Select(i => Mark(i * 10, "#c02040", 12))], Mask = mask }),
             ],
         };
-        using var full = FrameRasterizer.Materialize(frame, w, h);
+        using var full = FrameRasterizer.Materialize(frame, w, h, origin: origin);
         using var patched = full.Copy();
         var region = new SKRectI(40, 40, 120, 120);
 
@@ -508,10 +514,10 @@ public class StrokeGroupRenderTests(ITestOutputHelper output)
             return best;
         }
 
-        var whole = Best(() => FrameRasterizer.Materialize(frame, w, h).Dispose());
-        var part = Best(() => Assert.True(FrameRasterizer.RepaintRegion(patched, frame, region, w, h)));
+        var whole = Best(() => FrameRasterizer.Materialize(frame, w, h, origin: origin).Dispose());
+        var part = Best(() => Assert.True(FrameRasterizer.RepaintRegion(patched, frame, region, w, h, origin: origin)));
 
-        output.WriteLine($"whole drawing {whole:F1} ms, one 80 px rectangle {part:F1} ms, ratio {whole / part:F1}x");
+        output.WriteLine($"corner {origin}: whole drawing {whole:F1} ms, one 80 px rectangle {part:F1} ms, ratio {whole / part:F1}x");
         AssertSame(full, patched, "region repaint through a masked group");
         Assert.True(part * 4 < whole, $"repainting a rectangle cost {part:F1} ms against {whole:F1} ms for the whole drawing");
     }
@@ -585,6 +591,34 @@ public class StrokeGroupRenderTests(ITestOutputHelper output)
         Assert.True(FrameRasterizer.RepaintRegion(patched, frame, region, W, H));
 
         AssertSame(full, patched, $"region {region}");
+    }
+
+    /// <summary>
+    /// The same on paper grown on its left and top: the region is in the
+    /// surface's pixels, the strokes are stamped with the corner, and a group's
+    /// mask is cut to the region a corner away from where its window says.
+    /// </summary>
+    [Theory]
+    [InlineData(70, 60, 150, 140)]
+    [InlineData(0, 0, 60, 60)]
+    [InlineData(150, 150, 200, 200)]
+    [InlineData(115, 0, 135, 200)]
+    public void ARegionRepaintThroughEveryKindOfGroupOnGrownPaperIsTheFullRender(int left, int top, int right, int bottom)
+    {
+        var origin = new SKPointI(-30, -20);
+        var frame = EveryKindOfGroup();
+        using var full = FrameRasterizer.Materialize(frame, W, H, origin: origin);
+        using var patched = full.Copy();
+        var region = new SKRectI(left, top, right, bottom);
+        using (var canvas = new SKCanvas(patched))
+        using (var paint = new SKPaint { Color = SKColors.Lime, BlendMode = SKBlendMode.Src })
+        {
+            canvas.DrawRect(SKRect.Create(region.Left, region.Top, region.Width, region.Height), paint);
+        }
+
+        Assert.True(FrameRasterizer.RepaintRegion(patched, frame, region, W, H, origin: origin));
+
+        AssertSame(full, patched, $"region {region} on paper with its corner at {origin}");
     }
 
     [Fact]

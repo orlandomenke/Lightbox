@@ -61,14 +61,19 @@ public sealed class StrokeChangeProbe
     /// Record what the stroke's reach looks like now, before it is stamped.
     /// Null when the surface cannot be read — see the remarks.
     /// </summary>
-    public static StrokeChangeProbe? Open(Stroke stroke, SKBitmap? surface)
+    /// <param name="origin">
+    /// The paper's corner the surface was rendered with: the stroke's reach is
+    /// asked for in that surface's pixels. Zero on paper nobody has grown on its
+    /// left or top.
+    /// </param>
+    public static StrokeChangeProbe? Open(Stroke stroke, SKBitmap? surface, SKPointI origin = default)
     {
         if (surface is null || surface.GetPixels() == IntPtr.Zero) return null;
 
         // Null bounds means the stroke reaches nothing on this surface — it is
         // empty, or lies entirely off the paper. Either way it can have changed
         // nothing, and there is no region worth copying to prove it.
-        if (BrushEngine.CommitBounds(stroke, surface.Info) is not { } region
+        if (BrushEngine.CommitBounds(stroke, surface.Info, origin) is not { } region
             || region.Width <= 0 || region.Height <= 0)
         {
             return new StrokeChangeProbe(surface, SKRectI.Empty, null);

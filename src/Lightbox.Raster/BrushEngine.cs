@@ -38,26 +38,36 @@ public static class BrushEngine
     /// so the two can be compared, and from the same rules the stamp itself
     /// uses — a stroke the window refuses counts whole. An estimate: it reads
     /// the drawn copy's reach and not each mirrored copy's.
+    /// <para>
+    /// The <paramref name="origin"/> is the paper's corner, and the window is in
+    /// stroke coordinates. On paper grown on its left or top the stamp refuses
+    /// every window (see <c>StampPaint</c>), so every stroke counts whole there.
+    /// </para>
     /// </remarks>
-    public static long ReplayArea(Stroke stroke, SKImageInfo info, SKRectI? window = null) =>
-        ReachBounds(stroke) is { } reach ? ReplayArea(stroke, reach, info, window) : 0;
+    public static long ReplayArea(
+        Stroke stroke, SKImageInfo info, SKRectI? window = null, SKPointI origin = default) =>
+        ReachBounds(stroke) is { } reach ? ReplayArea(stroke, reach, info, window, origin) : 0;
 
     /// <summary>
     /// Both answers from one walk of the stroke's points: the whole stroke,
     /// and the part a repaint over <paramref name="window"/> would stamp.
     /// </summary>
-    public static (long Whole, long Patch) ReplayAreas(Stroke stroke, SKImageInfo info, SKRectI window) =>
+    public static (long Whole, long Patch) ReplayAreas(
+        Stroke stroke, SKImageInfo info, SKRectI window, SKPointI origin = default) =>
         ReachBounds(stroke) is { } reach
-            ? (ReplayArea(stroke, reach, info, null), ReplayArea(stroke, reach, info, window))
+            ? (ReplayArea(stroke, reach, info, null, origin), ReplayArea(stroke, reach, info, window, origin))
             : (0, 0);
 
-    private static long ReplayArea(Stroke stroke, SKRectI reach, SKImageInfo info, SKRectI? window)
+    private static long ReplayArea(
+        Stroke stroke, SKRectI reach, SKImageInfo info, SKRectI? window, SKPointI origin)
     {
-        var page = SKRectI.Intersect(reach, SKRectI.Create(0, 0, info.Width, info.Height));
+        // The paper in stroke coordinates: its corner is the origin.
+        var page = SKRectI.Intersect(reach, SKRectI.Create(origin.X, origin.Y, info.Width, info.Height));
         if (page.Width <= 0 || page.Height <= 0) return 0;
         if (window is not { } wanted) return (long)page.Width * page.Height;
         if (!page.IntersectsWith(wanted)) return 0;
-        if (stroke.Tool.FillsAContour() || stroke.Tool == ToolKind.Gradient
+        if (origin != default
+            || stroke.Tool.FillsAContour() || stroke.Tool == ToolKind.Gradient
             || stroke.Brush.Kind is BrushKind.Smudge or BrushKind.Blur
             || !ReplaysInDocumentSpace(info.Width, info.Height)
             || !WindowIsExact(stroke, null))
