@@ -317,6 +317,7 @@ public partial class MainViewModel
     /// </param>
     public void FillAt(double x, double y, bool invertSmart = false)
     {
+        if (RefusedOnMovedLayer("The fill")) return;
         if (ActiveTool != ToolId.Fill) return;
         FillAtInternal(x, y, invertSmart);
     }

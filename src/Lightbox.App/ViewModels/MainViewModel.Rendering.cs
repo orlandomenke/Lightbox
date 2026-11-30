@@ -1801,7 +1801,8 @@ public partial class MainViewModel
         //
         // Read BEFORE the routing decision on purpose: whether culling is worth
         // taking depends entirely on this, per B121 in ComposePlan.
-        var dirty = _publish.TakeDirty();
+        // Q305: the layer being painted may be drawn somewhere its keys put it.
+        var dirty = CoverActivePlacement(_publish.TakeDirty());
 
         // A dirty rect is document-space on the layer being painted, and a
         // layer with a depth lands its pixels somewhere else on screen while

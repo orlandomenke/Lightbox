@@ -46,6 +46,7 @@ public partial class MainViewModel
     /// </param>
     public bool PenPress(double x, double y, double tolerance, bool shift = false, bool alt = false)
     {
+        if (RefusedOnMovedLayer("The pen tool")) return false;
         if (ActiveTool != ToolId.Pen || IsPlaying) return false;
         // No key at the press (Q197). The nodes are an overlay, not the record,
         // so nothing needs a drawing until FinishPen writes the line — which

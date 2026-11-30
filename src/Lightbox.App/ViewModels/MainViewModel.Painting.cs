@@ -2274,6 +2274,8 @@ public partial class MainViewModel
         // what the hold shows, so both start from a copy.
         var reworksWhatIsThere = reworks || ActiveLayer is { AlphaLocked: true };
         if (PaintTargetOrKey(editsWhatTheHoldShows: reworksWhatIsThere) is not { } target) return;
+        // Q305: a layer its keys have moved takes the pen through its placement.
+        if (!TakePenPlacement()) return;
         // A press in a neighbour of the tiled preview is a press on the page,
         // shifted by whole tiles — decided here, once, and applied to every
         // point after (see _wrapShift). Before guides, which live on the page.
@@ -2281,7 +2283,7 @@ public partial class MainViewModel
         // is the one that keeps the click nearest that end: a click just
         // across the seam is a short hop the copies draw, not a line back
         // across the whole page (sensitivity-guardian, on landing).
-        (x, y) = EnterTile(x, y, joinFromLast ? _lastStrokeEnd : null);
+        (x, y) = EnterTile(x, y, joinFromLast ? OntoPage(_lastStrokeEnd) : null);
         // A stroke's guide is chosen once, from a direction it has committed
         // to. The anchor is where that direction is measured from, so it is
         // the unsnapped start — snapping the anchor first would measure the
@@ -2296,7 +2298,7 @@ public partial class MainViewModel
         // the click. The segment is stamped now rather than on release, so the
         // mark is complete even if the artist never drags at all — which is
         // the whole gesture.
-        var join = joinFromLast ? _lastStrokeEnd : null;
+        var join = joinFromLast ? OntoPage(_lastStrokeEnd) : null;
         var startX = join?.X ?? x;
         var startY = join?.Y ?? y;
 
@@ -2315,27 +2317,29 @@ public partial class MainViewModel
         _holdTilesAfterStop = false;
         _strokeBuilder.Smoothing ??= points => _stabilizer.PostProcess(points);
         _strokeBuilder.SmoothingShape ??= () => _stabilizer.Shape;
+        var (layerStartX, layerStartY) = OntoLayer(startX, startY);
         _strokeBuilder.Begin(
             tool,
             ColorHex,
             strokeSettings.Clone(),
-            startX, startY, pressure,
+            layerStartX, layerStartY, pressure,
             ActiveSwatchId,
             AlwaysRecordPenAxes);
         if (join is not null)
         {
             // Straight to the click, past the stabiliser: a segment the artist
             // asked to be straight must not be rounded off by smoothing.
-            _strokeBuilder.Add(x, y, pressure);
+            var (joinX, joinY) = OntoLayer(x, y);
+            _strokeBuilder.Add(joinX, joinY, pressure);
             // It has a direction already; no guide may re-aim it.
             _guideSnap.HoldDirection(startX, startY);
         }
         // Live preview clips to the selection too (the registry already knows
         // the region; the document copy is added at commit).
-        if (PrepareClipForSelection() is { } liveClip) _strokeBuilder.Current!.ClipId = liveClip.Id;
+        if (PrepareClipForSelection(_penPlacement) is { } liveClip) _strokeBuilder.Current!.ClipId = liveClip.Id;
         // A clone, so turning the axis afterwards never reaches this mark — and
         // only when it would do something, so an ordinary stroke grows no key.
-        if (ActiveSymmetry is { IsIdentity: false } axis) _strokeBuilder.Current!.Symmetry = axis.Clone();
+        if (ActiveSymmetry is { IsIdentity: false } axis) _strokeBuilder.Current!.Symmetry = OntoLayer(axis.Clone());
         // The page as it is NOW, recorded on the stroke (Q192): a canvas
         // resized later still renders this mark about the tile it wrapped.
         if (WrapForNextStroke(strokeSettings) is { } tile) _strokeBuilder.Current!.Wrap = tile;
@@ -2496,6 +2500,7 @@ public partial class MainViewModel
     /// </remarks>
     public void BeginShape(double x, double y)
     {
+        if (RefusedOnMovedLayer("The shape tool")) return;
         if (ActiveTool != ToolId.Shape || IsPlaying) return;
         if (!CanEdit(ActiveLayer, "draw on it")) return;
         CommitSwatchEdit(); // below the key, so a click with no drag can hand it back
@@ -2704,7 +2709,7 @@ public partial class MainViewModel
             // (adversary, on landing).
             var (sx, sy) = ShiftIntoTile(s.X, s.Y);
             var (fx, fy) = _stabilizer.FilterLive(sx, sy);
-            var (x, y) = Guided(fx, fy);
+            var (x, y) = OntoLayer(Guided(fx, fy));
             _strokeBuilder.Add(x, y, s.Pressure, s.TiltX, s.TiltY, s.Speed);
         }
         if (_stabilizer.BrushPosition is { } anchor) LazyBrushMoved?.Invoke(anchor.X, anchor.Y);
@@ -4674,7 +4679,7 @@ public partial class MainViewModel
             : null;
 
         // A stroke painted under a selection carries it forever (provenance).
-        var clip = PrepareClipForSelection();
+        var clip = PrepareClipForSelection(_penPlacement);
         if (clip is not null) stroke.ClipId = clip.Value.Id;
 
         // Both of these were wired into EndGradient and EndShape and missed
