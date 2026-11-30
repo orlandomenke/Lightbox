@@ -118,14 +118,20 @@ internal static class StrokeGroupRenderer
     private static SKBitmap Coverage(
         Frame mask, SKImageInfo info, double outputScale, SKPointI origin, SKRectI? window)
     {
-        if (window is not { } wanted || origin != default || !FrameRasterizer.CanRepaintRegion(mask))
+        if (window is not { } wanted || !FrameRasterizer.CanRepaintRegion(mask))
         {
             return FrameRasterizer.Materialize(mask, info.Width, info.Height, outputScale, origin: origin);
         }
+        // The window is in stroke coordinates; the reach and the clip are in the
+        // surface's, a paper's corner away on paper grown on its left or top.
+        // Each stroke is stamped with the corner, as the whole render stamps it,
+        // and the clip makes the cut, so the result is that render's pixels.
+        var surface = new SKRectI(
+            wanted.Left - origin.X, wanted.Top - origin.Y, wanted.Right - origin.X, wanted.Bottom - origin.Y);
         var replay = new List<Stroke>();
         foreach (var stroke in mask.Strokes)
         {
-            if (BrushEngine.CommitRegion(stroke, info) is not { } reach || !reach.IntersectsWith(wanted)) continue;
+            if (BrushEngine.CommitRegion(stroke, info, origin) is not { } reach || !reach.IntersectsWith(surface)) continue;
             if (ReadsPixels(stroke))
             {
                 return FrameRasterizer.Materialize(mask, info.Width, info.Height, outputScale, origin: origin);
@@ -137,11 +143,12 @@ internal static class StrokeGroupRenderer
         using var canvas = new SKCanvas(coverage);
         canvas.Clear(SKColors.Transparent);
         canvas.ClipRect(new SKRect(
-            (float)(wanted.Left * outputScale), (float)(wanted.Top * outputScale),
-            (float)(wanted.Right * outputScale), (float)(wanted.Bottom * outputScale)));
+            (float)(surface.Left * outputScale), (float)(surface.Top * outputScale),
+            (float)(surface.Right * outputScale), (float)(surface.Bottom * outputScale)));
         foreach (var stroke in replay)
         {
-            BrushEngine.StampStroke(canvas, stroke, info, coverage, outputScale: outputScale, window: wanted);
+            BrushEngine.StampStroke(
+                canvas, stroke, info, coverage, outputScale: outputScale, origin: origin, window: wanted);
         }
         canvas.Flush();
         return coverage;

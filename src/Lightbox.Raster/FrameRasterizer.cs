@@ -52,7 +52,6 @@ public static class FrameRasterizer
                 Math.Max(1, (int)Math.Ceiling(info.Width * outputScale)),
                 Math.Max(1, (int)Math.Ceiling(info.Height * outputScale)));
 
-    /// <summary>Stamp one more stroke onto an existing layer bitmap in place.</summary>
     /// <summary>
     /// Commit a stroke by laying the mark the live path already holds, instead
     /// of stamping it again. The caller has established that the mark is the
@@ -67,11 +66,15 @@ public static class FrameRasterizer
         BitmapVersion.Bump(layer);
     }
 
-    public static void Append(SKBitmap layer, Stroke stroke)
+    /// <param name="origin">
+    /// The paper's corner in stroke coordinates, as <see cref="Materialize"/>
+    /// takes it: the bitmap was rendered with it, so the stroke is stamped with it.
+    /// </param>
+    public static void Append(SKBitmap layer, Stroke stroke, SKPointI origin = default)
     {
         var info = new SKImageInfo(layer.Width, layer.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
         using var canvas = new SKCanvas(layer);
-        BrushEngine.StampStroke(canvas, stroke, info, layer);
+        BrushEngine.StampStroke(canvas, stroke, info, layer, origin: origin);
         canvas.Flush();
         // The mutator announces itself: this bitmap is (deliberately) the one
         // the frame cache holds, and any cache keyed on its identity — a tile
@@ -146,9 +149,15 @@ public static class FrameRasterizer
     /// The rectangle to rebuild, in <b>surface</b> pixels — already scaled, and
     /// already clamped to the bitmap by the caller.
     /// </param>
+    /// <param name="origin">
+    /// The paper's corner the bitmap was rendered with (<see cref="Materialize"/>).
+    /// Each stroke's reach is asked for in surface pixels with it, and the
+    /// strokes are stamped with it, so the replay is the whole render's stamp
+    /// under a clip on any paper — grown on its left or top included.
+    /// </param>
     public static bool RepaintRegion(
         SKBitmap layer, Frame frame, SKRectI region, int width, int height,
-        double outputScale = 1.0, SKBitmap? backdrop = null)
+        double outputScale = 1.0, SKBitmap? backdrop = null, SKPointI origin = default)
     {
         if (region.Width <= 0 || region.Height <= 0) return false;
         if (!CanRepaintRegion(frame)) return false;
@@ -165,7 +174,7 @@ public static class FrameRasterizer
             // rectangle that holds only a reflection was cleared and never
             // repainted, because the stroke as drawn was nowhere near it.
             // CommitRegion is the union the commit itself declares.
-            if (BrushEngine.CommitRegion(stroke, info) is not { } reach) continue;
+            if (BrushEngine.CommitRegion(stroke, info, origin) is not { } reach) continue;
             if (!Scale(reach, outputScale).IntersectsWith(region)) continue;
             // An effect brush reads the pixels it sits on. Outside the clip this
             // bitmap holds the drawing as it stands *now* — every stroke, including
@@ -185,11 +194,19 @@ public static class FrameRasterizer
         // stamped over the part of it that reaches the rectangle rather than
         // whole. The clip stays: the window is grown by what a brush reads
         // sideways, and nothing outside the region may be written.
+        // On moved paper the region is surface pixels and the window is stroke
+        // coordinates, a corner apart (StampPaint stamps a stroke whole there,
+        // under the clip, so this only decides which part it would cut to).
         var window = outputScale == 1.0
             ? region
             : new SKRectI(
                 (int)Math.Floor(region.Left / outputScale), (int)Math.Floor(region.Top / outputScale),
                 (int)Math.Ceiling(region.Right / outputScale), (int)Math.Ceiling(region.Bottom / outputScale));
+        if (origin != default)
+        {
+            window = new SKRectI(
+                window.Left + origin.X, window.Top + origin.Y, window.Right + origin.X, window.Bottom + origin.Y);
+        }
 
         using var canvas = new SKCanvas(layer);
         canvas.Save();
@@ -198,7 +215,8 @@ public static class FrameRasterizer
         foreach (var stroke in replay)
         {
             BrushEngine.StampStroke(
-                canvas, stroke, info, layer, outputScale: outputScale, backdrop: backdrop, window: window);
+                canvas, stroke, info, layer, outputScale: outputScale, backdrop: backdrop, origin: origin,
+                window: window);
         }
         canvas.Restore();
         canvas.Flush();

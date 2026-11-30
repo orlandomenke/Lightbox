@@ -85,14 +85,14 @@ drawing of its own stays empty. **Unlock** the Background
 and it behaves like any other layer: its new margin, like every other layer's,
 is transparent. Cropping never adds paper.
 
-Paper added on the **left or top** is the less travelled case and has two rough
-edges today. While the pen is down, the stroke is previewed where the paper
-*used* to be — the distance you grew it by, up and to the left — and jumps to
-the right place when you lift. A stroke begun in the new margin shows nothing
-until it is finished. What lands, what is saved and what is exported are all
-correct; it is only the preview. Such a document also repaints more slowly
-after each stroke and each undo. *Planned:* both. Paper added on the right or
-bottom has neither.
+Paper added on the **left or top** moves where the drawing starts, and
+everything follows it: a stroke is previewed under the pen while you draw,
+including one begun in the new margin, and lands where you drew it. Lifting the
+pen and undoing a stroke repaint only the part of the drawing the stroke
+touched, as on any other paper. One rough edge is left: playback and scrubbing
+draw the scene whole rather than from tiles (see *If playback or scrubbing
+stutters* under troubleshooting). *Planned:* that too. Paper added on the right or bottom does
+not move the drawing at all.
 
 **Resize image** (`Ctrl+Alt+I`) scales the artwork itself. Everything moves and
 everything scales with it — line positions, brush sizes, textures, guides,

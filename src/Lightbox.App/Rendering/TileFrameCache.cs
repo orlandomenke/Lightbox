@@ -243,7 +243,8 @@ public sealed class TileFrameCache : IDisposable, Lightbox.Raster.IPictureStore
     /// once, and exact for an effect brush too, so a smudge no longer drops the
     /// frame from the cache for the next publish to rebuild whole.
     /// </remarks>
-    public void Append(Frame frame, Stroke stroke, SKBitmap rendered, int width, int height)
+    /// <param name="origin">The paper's corner <paramref name="rendered"/> was made with.</param>
+    public void Append(Frame frame, Stroke stroke, SKBitmap rendered, int width, int height, SKPointI origin = default)
     {
         if (!_map.TryGetValue(frame.Id, out var node)) return;
 
@@ -252,7 +253,7 @@ public sealed class TileFrameCache : IDisposable, Lightbox.Raster.IPictureStore
         try
         {
             var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
-            if (BrushEngine.CommitRegion(stroke, info) is { } region)
+            if (BrushEngine.CommitRegion(stroke, info, origin) is { } region)
             {
                 TiledRasterizer.AppendRendered(entry.Store, rendered, region);
             }

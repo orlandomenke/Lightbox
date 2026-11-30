@@ -316,12 +316,15 @@ public partial class MainViewModel
     /// </remarks>
     private bool ReplayingBeatsRebuilding(Frame frame, GeometryOps.BBox bounds)
     {
+        // The bounds are in the picture's pixels; the reach is priced in stroke
+        // coordinates, a paper's corner away on paper grown on its left or top.
         var region = RegionOf(bounds);
+        region.Offset(Scene.Left, Scene.Top);
         var page = new SkiaSharp.SKImageInfo(Scene.Width, Scene.Height);
         long patch = 0, whole = 0;
         foreach (var stroke in frame.Strokes)
         {
-            var (all, part) = Lightbox.Raster.BrushEngine.ReplayAreas(stroke, page, region);
+            var (all, part) = Lightbox.Raster.BrushEngine.ReplayAreas(stroke, page, region, PaperCorner);
             whole += all;
             patch += part;
         }
@@ -382,8 +385,10 @@ public partial class MainViewModel
         // move when the line does. The authored copy's rectangle alone would
         // leave the old reflection standing.
         var page = new SkiaSharp.SKImageInfo(Scene.Width, Scene.Height);
-        var repaint = Lightbox.Raster.BrushEngine.CommitRegion(stroke, page) is { } was
-            && Lightbox.Raster.BrushEngine.CommitRegion(reshaped, page) is { } now
+        // With the paper's corner: the repaint rectangle is in the cached
+        // picture's pixels (RepaintBoundsOf says why).
+        var repaint = Lightbox.Raster.BrushEngine.CommitRegion(stroke, page, PaperCorner) is { } was
+            && Lightbox.Raster.BrushEngine.CommitRegion(reshaped, page, PaperCorner) is { } now
             ? new GeometryOps.BBox(
                 Math.Min(was.Left, now.Left), Math.Min(was.Top, now.Top),
                 Math.Max(was.Right, now.Right), Math.Max(was.Bottom, now.Bottom))

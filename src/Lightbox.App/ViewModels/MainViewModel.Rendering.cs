@@ -487,13 +487,14 @@ public partial class MainViewModel
         _prewarm.Flush();
         _idleWarmFull = false;
         _holdTilesAfterStop = false;
-        // Neither region path on paper that has moved (B409): their rectangles
-        // are in a space where the paper starts at zero.
-        if (!PaperHasMoved && TryRestoreFrameRegion(frameId, repaintBounds, revision))
+        // Both region paths take the rectangle in the cached picture's own
+        // pixels, stroke coordinates moved by the paper's corner, which is what
+        // every producer of repaint bounds hands them (RepaintBoundsOf).
+        if (TryRestoreFrameRegion(frameId, repaintBounds, revision))
         {
             FrameRegionRestores++;
         }
-        else if (!PaperHasMoved && TryRepaintFrameRegion(frameId, repaintBounds))
+        else if (TryRepaintFrameRegion(frameId, repaintBounds))
         {
             FrameRegionRepaints++;
         }
@@ -530,18 +531,24 @@ public partial class MainViewModel
     /// the answer that keeps the old whole-drawing behaviour.
     /// </summary>
     /// <remarks>
-    /// <b><see cref="BrushEngine.CommitBounds"/>, and with no origin, because
-    /// that is the space the frame cache renders in.</b> <c>FrameRasterizer</c>
-    /// materializes a cel with no origin argument, so the bitmap this rectangle
-    /// indexes into starts at zero whatever <c>Scene.Left</c> says. Handing an
-    /// origin-adjusted rectangle to the patch would repair the wrong part of the
-    /// picture on a document that had been grown.
+    /// <b>In the cached picture's own pixels: <see cref="BrushEngine.CommitBounds"/>
+    /// with the paper's corner.</b> Since B409 the frame cache renders a cel
+    /// with the corner, so on paper grown on its left or top the bitmap this
+    /// rectangle indexes starts at <c>Scene.Left</c>, <c>Scene.Top</c> in stroke
+    /// coordinates, not at zero. A rectangle in stroke coordinates would repair
+    /// the wrong part of the picture by exactly the distance the paper grew,
+    /// which is why, until this took the corner, every region path stood down
+    /// on such paper and an undo there re-rendered the whole drawing.
     /// </remarks>
     private GeometryOps.BBox? RepaintBoundsOf(Stroke stroke)
     {
         var info = new SKImageInfo(
             Scene.Width, Scene.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
-        return BrushEngine.CommitBounds(stroke, info) is { } rect
+        // CommitRegion, not CommitBounds (B505): a stroke under a mirror or a
+        // tile wrap is stamped once per copy, and the undo has to take every
+        // copy back out. The drawn copy's rectangle alone saved and restored the
+        // pixels under it and left each reflection standing.
+        return BrushEngine.CommitRegion(stroke, info, PaperCorner) is { } rect
             ? new GeometryOps.BBox(rect.Left, rect.Top, rect.Right, rect.Bottom)
             : null;
     }
@@ -997,18 +1004,18 @@ public partial class MainViewModel
     /// <para>
     /// The frame cache renders such a document correctly: the origin reaches
     /// <c>FrameRasterizer.Materialize</c> and every picture that comes out of
-    /// the cache. <b>The fast paths around the cache do not know it yet</b> —
-    /// appending one stroke to a cached drawing, restoring or replaying a
-    /// region for undo, the playback tiles, the warms — and each of them
-    /// indexes a bitmap as though the paper started at zero. On paper that has
-    /// moved, each stands down and the drawing is rebuilt from its record,
-    /// which is exact. That is the same trade B382 made for a posed drawing:
-    /// slower on the documents it applies to, and right.
+    /// the cache. Appending a stroke at pen-up and both undo repairs, the
+    /// saved pixels and the region replay, take the corner too: their
+    /// rectangles are in the picture's own pixels (<see cref="RepaintBoundsOf"/>).
     /// </para>
     /// <para>
-    /// Teaching the fast paths the origin is the roadmap's remaining stage for
-    /// B409. Until then this is what keeps a grown document from being fast
-    /// and wrong.
+    /// <b>What still stands down here</b>, because it indexes a bitmap or a
+    /// tile as though the paper started at zero: keeping the live mark at
+    /// pen-up rather than stamping the record again, the playback tiles, the
+    /// warms and prepared frames, and a <c>StrokeCheckpoint</c>. On paper that
+    /// has moved each of those rebuilds from the record instead, which is
+    /// exact and slower. Teaching them the corner is the rest of the roadmap
+    /// item <i>A grown document paints, undoes and plays back at full speed</i>.
     /// </para>
     /// </remarks>
     private bool PaperHasMoved => Scene.Left != 0 || Scene.Top != 0;
@@ -1047,13 +1054,6 @@ public partial class MainViewModel
     private void AppendToFrameRender(
         Lightbox.Core.Documents.Frame target, Stroke stroke, LiveMark? promoted = null)
     {
-        if (PaperHasMoved)
-        {
-            // See PaperHasMoved: the stamp below would land in surface pixels
-            // worked out with no origin. The record has the mark; rebuild.
-            InvalidateFrameRender(target.Id);
-            return;
-        }
         if (_cache.Rig.IsPosed(target))
         {
             // B382. A posed drawing's cached pixels are a pose of the record,
@@ -1109,11 +1109,14 @@ public partial class MainViewModel
         }
         else
         {
-            using (Services.PerfLog.Begin("append.raster")) FrameRasterizer.Append(bitmap, stroke);
+            // With the paper's corner, as the bitmap was rendered (B409): on
+            // paper grown on its left or top the stamp lands where Materialize
+            // would put it, so the append stays bit-identical to a rebuild.
+            using (Services.PerfLog.Begin("append.raster")) FrameRasterizer.Append(bitmap, stroke, PaperCorner);
         }
         // After the bitmap, because the tiles take the mark from it (B424): one
         // stamp for the frame, a copy for the tiles, not a stamp per tile.
-        using (Services.PerfLog.Begin("append.tiles")) _tileFrames.Append(target, stroke, bitmap, Scene.Width, Scene.Height);
+        using (Services.PerfLog.Begin("append.tiles")) _tileFrames.Append(target, stroke, bitmap, Scene.Width, Scene.Height, PaperCorner);
         // Almost always a no-op — the active layer's own segment is never
         // baked — but the same Frame can be exposed on another layer too, and
         // a bake covering that layer would otherwise keep the pre-stroke

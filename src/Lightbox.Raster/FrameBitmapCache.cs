@@ -94,6 +94,13 @@ public sealed class FrameBitmapCache : IDisposable, IPictureStore
 
         /// <summary>Which document it is a picture of (<see cref="ScopeSource"/>); 0 for none named.</summary>
         public long Scope { get; init; }
+
+        /// <summary>
+        /// The paper's corner this picture was rendered with (<see cref="Origin"/>).
+        /// The region paths patch an entry in its own surface pixels, and a
+        /// rectangle worked out for one corner is the wrong rectangle for another.
+        /// </summary>
+        public SKPointI Corner { get; init; }
     }
 
     private readonly Dictionary<string, LinkedListNode<Entry>> _map = [];
@@ -605,7 +612,7 @@ public sealed class FrameBitmapCache : IDisposable, IPictureStore
         // keeps that true by construction rather than by coincidence.
         var checkpoint = ReferenceEquals(source, frame) ? CheckpointResolver?.Invoke(frame) : null;
         var bmp = Render(source, width, height, outputScale, celIndex, backdrop, checkpoint);
-        var newNode = _lru.AddFirst(new Entry(key, frame.Id, bmp, width, height, outputScale) { Publish = Stamp(-1), Scope = CurrentScope });
+        var newNode = _lru.AddFirst(new Entry(key, frame.Id, bmp, width, height, outputScale) { Publish = Stamp(-1), Scope = CurrentScope, Corner = Origin });
         _map[key] = newNode;
         CachedBytes += BytesOf(bmp);
 
@@ -703,7 +710,7 @@ public sealed class FrameBitmapCache : IDisposable, IPictureStore
         var bytes = BytesOf(bmp);
         if (_lru.Count >= MaxFrames || CachedBytes + bytes > ByteBudget) return false;
 
-        var node = _lru.AddLast(new Entry(key, frame.Id, bmp, width, height, outputScale) { Scope = CurrentScope });
+        var node = _lru.AddLast(new Entry(key, frame.Id, bmp, width, height, outputScale) { Scope = CurrentScope, Corner = Origin });
         _map[key] = node;
         CachedBytes += bytes;
         return true;
@@ -732,7 +739,7 @@ public sealed class FrameBitmapCache : IDisposable, IPictureStore
         // At the most-recent end, as a fetch would put it: eviction takes from
         // the far end, and never the only entry, so this one stays.
         // Inside a publish it is the frame on screen, as a fetch would be.
-        var node = _lru.AddFirst(new Entry(key, frame.Id, bmp, width, height, outputScale) { Publish = Stamp(-1), Scope = CurrentScope });
+        var node = _lru.AddFirst(new Entry(key, frame.Id, bmp, width, height, outputScale) { Publish = Stamp(-1), Scope = CurrentScope, Corner = Origin });
         _map[key] = node;
         CachedBytes += BytesOf(bmp);
         Evict();
@@ -851,7 +858,11 @@ public sealed class FrameBitmapCache : IDisposable, IPictureStore
     /// is exactly today's behaviour for it.
     /// </para>
     /// </remarks>
-    /// <param name="region">The rectangle to rebuild, in document coordinates.</param>
+    /// <param name="region">
+    /// The rectangle to rebuild, in the document's pixels at 1x: stroke
+    /// coordinates moved by the paper's corner (<see cref="Origin"/>), which on
+    /// paper nobody has grown on its left or top is the same thing.
+    /// </param>
     public bool RepaintRegion(Frame frame, SKRectI region)
     {
         if (Rig.IsPosed(frame)) return false;
@@ -859,6 +870,7 @@ public sealed class FrameBitmapCache : IDisposable, IPictureStore
 
         var patched = false;
         var scope = CurrentScope;
+        var corner = Origin;
         var node = _lru.First;
         while (node is not null)
         {
@@ -870,8 +882,12 @@ public sealed class FrameBitmapCache : IDisposable, IPictureStore
             if (entry.FrameId == frame.Id && entry.Scope == scope)
             {
                 var target = Clamped(region, entry.OutputScale, entry.Bmp.Width, entry.Bmp.Height);
-                if (FrameRasterizer.RepaintRegion(
-                        entry.Bmp, frame, target, entry.Width, entry.Height, entry.OutputScale))
+                // The region is in the surface pixels of the paper as it is now. A
+                // picture made for another corner is stale for this edit, and its
+                // rectangle would be somewhere else: dropped, never patched.
+                if (entry.Corner == corner && FrameRasterizer.RepaintRegion(
+                        entry.Bmp, frame, target, entry.Width, entry.Height, entry.OutputScale,
+                        origin: corner))
                 {
                     patched = true;
                 }
@@ -900,11 +916,16 @@ public sealed class FrameBitmapCache : IDisposable, IPictureStore
     {
         var found = new List<(string, SKBitmap, double)>();
         var scope = CurrentScope;
+        var corner = Origin;
         for (var node = _lru.First; node is not null; node = node.Next)
         {
             var entry = node.Value;
-            // The same set RepaintRegion patches, so scoped the same way (B483).
-            if (entry.FrameId == frameId && entry.Scope == scope) found.Add((entry.Key, entry.Bmp, entry.OutputScale));
+            // The same set RepaintRegion patches, so scoped the same way (B483),
+            // and at the same corner: a snapshot's rectangle is in this paper's pixels.
+            if (entry.FrameId == frameId && entry.Scope == scope && entry.Corner == corner)
+            {
+                found.Add((entry.Key, entry.Bmp, entry.OutputScale));
+            }
         }
         return found;
     }
