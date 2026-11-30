@@ -544,7 +544,7 @@ public partial class MainViewModel
     {
         var info = new SKImageInfo(
             Scene.Width, Scene.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
-        // CommitRegion, not CommitBounds (B504): a stroke under a mirror or a
+        // CommitRegion, not CommitBounds (B505): a stroke under a mirror or a
         // tile wrap is stamped once per copy, and the undo has to take every
         // copy back out. The drawn copy's rectangle alone saved and restored the
         // pixels under it and left each reflection standing.
