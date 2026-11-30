@@ -9,6 +9,7 @@
 | **Export image sequence…** | Opens the [sequence window](#exporting-an-image-sequence) — numbered PNG, JPEG or WebP frames into a folder you pick: a range, every Nth frame, or each held drawing once. |
 | **Export video…** | Opens the [export window](#exporting-a-video) — format, size, frame range, rate, quality and sound, then the render itself. |
 | **Export for a game engine…** | Sprite sheet, sidecar, and optionally the Unity importer. |
+| **Write back to game…** | Only on a clip opened from a Unity project: puts each drawing back into the sprite it came from. See [Writing a clip back into the game](11-exporting-to-a-game-engine.md#writing-a-clip-back-into-the-game). |
 
 Both keys can be rebound like any other — they are in **Edit ▸ Configure ▸
 Shortcuts** under *File*, and the menu shows whatever you set them to rather

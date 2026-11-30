@@ -62,6 +62,7 @@ public enum GameWriteBackStatus
 /// <param name="SharedWith">Other clips that show this sprite too — they change with it.</param>
 /// <param name="Pixels">The new cell, unpremultiplied RGBA rows, when <see cref="Status"/> is Ready.</param>
 /// <param name="Overflow">Pixels of ink past the cell on each side: left, top, right, bottom.</param>
+/// <param name="Current">The cell as the game file holds it now, unpremultiplied RGBA rows, when it could be read.</param>
 public sealed record GameWriteBackCell(
     string Name,
     long Sprite,
@@ -72,7 +73,8 @@ public sealed record GameWriteBackCell(
     string? Reason,
     IReadOnlyList<string> SharedWith,
     byte[]? Pixels,
-    (int Left, int Top, int Right, int Bottom) Overflow)
+    (int Left, int Top, int Right, int Bottom) Overflow,
+    byte[]? Current = null)
 {
     /// <summary>True for a status that stops the whole write.</summary>
     public bool Blocks => Status is GameWriteBackStatus.Stale or GameWriteBackStatus.Conflict or GameWriteBackStatus.Overflow;

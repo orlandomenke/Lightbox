@@ -433,6 +433,15 @@ public partial class MainWindow
                 OnExportImageSequenceClicked(this, e);
                 e.Handled = true;
                 break;
+            case "file.writeBackToGame":
+                // Handled only when it acts, so a key bound here still reaches
+                // whatever else wants it on a document that is not a game clip.
+                if (_vm.CanWriteBackToGame)
+                {
+                    OnWriteBackToGameClicked(this, e);
+                    e.Handled = true;
+                }
+                break;
             case "canvas.transform":
                 if (!_vm.TransformActive) _vm.BeginTransform();
                 break;

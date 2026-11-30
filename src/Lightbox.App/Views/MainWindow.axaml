@@ -244,6 +244,9 @@
         <MenuItem Header="Export for a _game engine…" Click="OnExportSheetClicked"
                   IsEnabled="{Binding HasDocument}"
                   ToolTip.Tip="Sprite sheet, sidecar and optional Unity importer. Trim, layout and background handling live here." />
+        <MenuItem x:Name="WriteBackToGameMenu" Header="_Write back to game…" Click="OnWriteBackToGameClicked"
+                  IsEnabled="{Binding CanWriteBackToGame}"
+                  ToolTip.Tip="Put this clip's drawings back over the sprites it was opened from, each into its own cell. Previews first; nothing is written until you press Write back." />
       </MenuItem>
       <!--
         Ordered things-you-open first, toggles second, preferences last —

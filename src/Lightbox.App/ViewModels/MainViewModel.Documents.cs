@@ -71,6 +71,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsActiveDocumentTemplate));
         OnPropertyChanged(nameof(TemplateLabel));
         OnPropertyChanged(nameof(CanUpdateFromTemplate));
+        OnPropertyChanged(nameof(CanWriteBackToGame));
         // Whether the File menu can offer a version follows the tab, the same
         // way the template entries just above do.
         OnPropertyChanged(nameof(CanSaveVersion));
@@ -335,6 +336,17 @@ public partial class MainViewModel
     /// breaks, the option just is not there.
     /// </remarks>
     public bool CanUpdateFromTemplate => TemplateOfActiveDocument() is not null;
+
+    /// <summary>The active document was opened from a game clip, so it can be written back (Q300).</summary>
+    public bool CanWriteBackToGame => Tabs.Count > 0 && Doc.GameSource is not null;
+
+    /// <summary>A write-back updated the document's link record; the tab must save it.</summary>
+    /// <remarks>
+    /// The record holds each written sprite's new hash, and the next write-back
+    /// is checked against it; a tab that did not know it had changed would let
+    /// the artist close without saving and find every written sprite refused.
+    /// </remarks>
+    public void NoteGameSourceWritten() => MarkEditedOutsideTheRecord();
 
     private Doc? TemplateOfActiveDocument()
     {
@@ -798,6 +810,9 @@ public partial class MainViewModel
             _stackBake.Reset();
             ActiveTab = null;
             OnPropertyChanged(nameof(HasDocument));
+            // The tab-switch notification returns early on null, so the last
+            // close says this itself or the menu keeps a game clip's answer.
+            OnPropertyChanged(nameof(CanWriteBackToGame));
             LastDocumentClosed?.Invoke();
             return;
         }

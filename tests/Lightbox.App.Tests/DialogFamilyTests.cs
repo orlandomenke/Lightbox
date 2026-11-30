@@ -45,7 +45,7 @@ public class DialogFamilyTests(Xunit.ITestOutputHelper output)
         nameof(RecoveryDialog), nameof(SaveFirstDialog), nameof(ResizeDialog),
         nameof(UpdateFromTemplateWindow), nameof(VersionHistoryWindow),
         nameof(SaveImageDialog), nameof(ImageSequenceWindow), nameof(ExportWindow), nameof(VideoExportWindow), nameof(DirectionDialog),
-        nameof(MergeErasersDialog), nameof(TraceDialog),
+        nameof(MergeErasersDialog), nameof(TraceDialog), nameof(GameWriteBackDialog),
     ];
 
     private static Window Make(string name) => name switch
@@ -65,6 +65,7 @@ public class DialogFamilyTests(Xunit.ITestOutputHelper output)
         nameof(MergeErasersDialog) => new MergeErasersDialog(),
         nameof(DirectionDialog) => new DirectionDialog(),
         nameof(TraceDialog) => new TraceDialog(),
+        nameof(GameWriteBackDialog) => new GameWriteBackDialog(),
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, "not a dialog this test knows"),
     };
 

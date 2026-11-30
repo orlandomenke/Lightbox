@@ -114,6 +114,7 @@ public partial class MainWindow
         VersionHistoryMenu.InputGesture = _shortcuts.Definitions.FirstOrDefault(d => d.Id == "file.versionHistory")?.Current;
         SaveAsImageMenu.InputGesture = _shortcuts.Definitions.FirstOrDefault(d => d.Id == "file.saveAsImage")?.Current;
         ExportImageSequenceMenu.InputGesture = _shortcuts.Definitions.FirstOrDefault(d => d.Id == "file.exportImageSequence")?.Current;
+        WriteBackToGameMenu.InputGesture = _shortcuts.Definitions.FirstOrDefault(d => d.Id == "file.writeBackToGame")?.Current;
     }
 
     /// <summary>

@@ -90,7 +90,7 @@ public static partial class GameLinkWriteBack
                 cells.Add(Make(GameWriteBackStatus.Skipped, "its sprite could not be found when the clip was opened"));
                 continue;
             }
-            if (c[2] <= 0 || c[3] <= 0 || o[0] < 0 || o[1] < 0 || (long)o[0] + c[2] > scene.Width || (long)o[1] + c[3] > scene.Height)
+            if (c[0] < 0 || c[1] < 0 || c[2] <= 0 || c[3] <= 0 || o[0] < 0 || o[1] < 0 || (long)o[0] + c[2] > scene.Width || (long)o[1] + c[3] > scene.Height)
                 return Refuse($"{name}: the record places its cell outside the canvas; the document's link record is damaged");
             var rect = SKRectI.Create(c[0], c[1], c[2], c[3]);
             var place = SKRectI.Create(o[0], o[1], c[2], c[3]);
@@ -156,12 +156,13 @@ public static partial class GameLinkWriteBack
         {
             string? problem = null;
             Dictionary<long, string>? hashes = null;
+            Dictionary<long, byte[]>? current = null;
             try
             {
                 using var stream = File.OpenRead(FullPath(index.Root, group.Key));
                 using var rows = PngRows.Open(stream, group.Key);
                 CheckWritable(rows, group.Key, group.ToList(), options);
-                hashes = HashCells(rows, group.ToList());
+                (hashes, current) = ReadCells(rows, group.ToList());
             }
             catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or GameWriteBackException)
             {
@@ -176,6 +177,31 @@ public static partial class GameLinkWriteBack
                     cells[i] = cell with { Status = GameWriteBackStatus.Stale, Reason = $"{cell.Name} has changed in {group.Key} since the clip was opened; writing would overwrite that change", Pixels = null };
                 if (problem is not null || hashes![cell.Sprite] != expected[(group.Key, cell.Sprite)])
                     expected.Remove((group.Key, cell.Sprite));
+                if (current is not null) cells[i] = cells[i] with { Current = current[cell.Sprite] };
+            }
+        }
+
+        // ---- what the game shows now, for every other cell the dialog lists --------
+        // Best effort: a cell the reader cannot reach is simply shown blank, and
+        // decides nothing — whether it is written was settled above.
+        foreach (var group in cells.Where(x => x.Status != GameWriteBackStatus.Ready && x.Current is null
+                         && x.TexturePath is not null && x.Cell.Width > 0 && x.Cell.Height > 0)
+                     .GroupBy(x => x.TexturePath!, StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            try
+            {
+                using var stream = File.OpenRead(FullPath(index.Root, group.Key));
+                using var rows = PngRows.Open(stream, group.Key);
+                var reachable = group.Where(c => c.Cell.Right <= rows.Width && c.Cell.Bottom <= rows.Height)
+                    .DistinctBy(c => c.Sprite).ToList();
+                if (reachable.Count == 0 || (long)reachable.Max(c => c.Cell.Bottom) * rows.Width * 4 > options.MaxDecodedBytes) continue;
+                var (_, current) = ReadCells(rows, reachable);
+                foreach (var cell in group)
+                    if (current.TryGetValue(cell.Sprite, out var px) && reachable.Any(r => r.Sprite == cell.Sprite && r.Cell == cell.Cell))
+                        cells[cells.IndexOf(cell)] = cell with { Current = px };
+            }
+            catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or GameWriteBackException or ArgumentException)
+            {
             }
         }
 
@@ -380,12 +406,16 @@ public static partial class GameLinkWriteBack
             throw new GameWriteBackException($"{label}: rewriting it means decoding more than the {options.MaxDecodedBytes:N0} bytes allowed");
     }
 
-    /// <summary>Hashes each cell's rows as stored — the same bytes, in the same order, as opening hashed.</summary>
-    private static Dictionary<long, string> HashCells(PngRows rows, List<GameWriteBackCell> cells)
+    /// <summary>
+    /// Each cell's rows as stored, and their hash — the same bytes, in the same
+    /// order, as opening hashed.
+    /// </summary>
+    private static (Dictionary<long, string> Hashes, Dictionary<long, byte[]> Pixels) ReadCells(PngRows rows, List<GameWriteBackCell> cells)
     {
         var sha = cells.ToDictionary(c => c.Sprite, _ => IncrementalHash.CreateHash(HashAlgorithmName.SHA256));
         try
         {
+            var pixels = cells.ToDictionary(c => c.Sprite, c => new byte[c.Cell.Width * c.Cell.Height * 4]);
             var bottom = cells.Max(c => c.Cell.Bottom);
             var row = new byte[rows.Width * 4];
             for (var y = 0; y < bottom; y++)
@@ -393,10 +423,13 @@ public static partial class GameLinkWriteBack
                 rows.ReadRow(row);
                 foreach (var c in cells)
                     if (y >= c.Cell.Top && y < c.Cell.Bottom)
+                    {
                         sha[c.Sprite].AppendData(row, c.Cell.Left * 4, c.Cell.Width * 4);
+                        Buffer.BlockCopy(row, c.Cell.Left * 4, pixels[c.Sprite], (y - c.Cell.Top) * c.Cell.Width * 4, c.Cell.Width * 4);
+                    }
             }
             rows.VerifyChunk();
-            return sha.ToDictionary(kv => kv.Key, kv => Convert.ToHexStringLower(kv.Value.GetHashAndReset()));
+            return (sha.ToDictionary(kv => kv.Key, kv => Convert.ToHexStringLower(kv.Value.GetHashAndReset())), pixels);
         }
         finally
         {
