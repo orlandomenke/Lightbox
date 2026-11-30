@@ -1,0 +1,162 @@
+using Lightbox.Core.Documents;
+using Lightbox.Import.Unity;
+using SkiaSharp;
+
+namespace Lightbox.App.Services;
+
+/// <summary>Choices the artist makes about one write-back.</summary>
+public sealed record GameWriteBackOptions
+{
+    /// <summary>
+    /// Ink past a frame's cell is cut off rather than stopping the write. Off by
+    /// default: the artist is told first, and chooses.
+    /// </summary>
+    public bool ClipOverflow { get; init; }
+
+    /// <summary>
+    /// Where each texture is copied before it is replaced — outside the game
+    /// project, so Unity never imports a backup. Each write makes a new folder
+    /// of its own inside this one, so no backup ever replaces another. Null keeps no copy.
+    /// </summary>
+    public string? BackupDirectory { get; init; } = DefaultBackupDirectory();
+
+    /// <summary>Decoded bytes a texture's rows may cost to read (as when opening).</summary>
+    public long MaxDecodedBytes { get; init; } = 1L << 30;
+
+    /// <summary>
+    /// Test seam: moves where a cell is painted while the proof still checks the
+    /// cell the plan named, so the proof can be shown to catch a wrong rect.
+    /// </summary>
+    internal Func<SKRectI, SKRectI>? PaintAt { get; init; }
+
+    /// <summary>Lightbox's own application data, outside every game project.</summary>
+    public static string DefaultBackupDirectory() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lightbox", "write-back");
+}
+
+/// <summary>What happens to one sprite.</summary>
+public enum GameWriteBackStatus
+{
+    /// <summary>Drawn, fresh and inside its cell: it will be written.</summary>
+    Ready,
+
+    /// <summary>Nothing drawn for it yet; the game keeps what it has.</summary>
+    NotDrawn,
+
+    /// <summary>Not written, and says why: a blank key, a sprite that was missing, a texture opened inexactly.</summary>
+    Skipped,
+
+    /// <summary>Ink past the cell. Stops the write unless the artist chooses to clip.</summary>
+    Overflow,
+
+    /// <summary>Shown more than once with different drawings; one cell holds one. Stops the write.</summary>
+    Conflict,
+
+    /// <summary>The game file or its slicing changed since the clip was opened. Stops the write.</summary>
+    Stale,
+}
+
+/// <summary>One sprite the clip shows, and what write-back will do to it.</summary>
+/// <param name="Cell">The cell in the texture, top-left pixels.</param>
+/// <param name="Frames">The timeline frames it shows on, each the start of an exposure.</param>
+/// <param name="SharedWith">Other clips that show this sprite too — they change with it.</param>
+/// <param name="Pixels">The new cell, unpremultiplied RGBA rows, when <see cref="Status"/> is Ready.</param>
+/// <param name="Overflow">Pixels of ink past the cell on each side: left, top, right, bottom.</param>
+public sealed record GameWriteBackCell(
+    string Name,
+    long Sprite,
+    string? TexturePath,
+    SKRectI Cell,
+    IReadOnlyList<int> Frames,
+    GameWriteBackStatus Status,
+    string? Reason,
+    IReadOnlyList<string> SharedWith,
+    byte[]? Pixels,
+    (int Left, int Top, int Right, int Bottom) Overflow)
+{
+    /// <summary>True for a status that stops the whole write.</summary>
+    public bool Blocks => Status is GameWriteBackStatus.Stale or GameWriteBackStatus.Conflict or GameWriteBackStatus.Overflow;
+}
+
+/// <summary>
+/// Everything a write-back would do, worked out without writing anything —
+/// what the dialog shows and what <c>preview_write_back</c> returns.
+/// </summary>
+public sealed class GameWriteBackPlan
+{
+    internal GameWriteBackPlan(string root, string? refused, IReadOnlyList<GameWriteBackCell> cells, IReadOnlyList<string> notes,
+        IReadOnlyDictionary<(string Texture, long Sprite), string> expected)
+    {
+        Root = root;
+        Refused = refused;
+        Cells = cells;
+        Notes = notes;
+        Expected = expected;
+    }
+
+    /// <summary>The game project's folder.</summary>
+    public string Root { get; }
+
+    /// <summary>Why nothing at all can be written, or null.</summary>
+    public string? Refused { get; }
+
+    /// <summary>Every sprite the drawn track shows, once each.</summary>
+    public IReadOnlyList<GameWriteBackCell> Cells { get; }
+
+    /// <summary>Anything else worth saying.</summary>
+    public IReadOnlyList<string> Notes { get; }
+
+    /// <summary>The hash each Ready cell must still have on disk when it is written.</summary>
+    internal IReadOnlyDictionary<(string Texture, long Sprite), string> Expected { get; }
+
+    /// <summary>The cells that stop the write, each with its reason.</summary>
+    public IEnumerable<GameWriteBackCell> Blockers => Cells.Where(c => c.Blocks);
+
+    /// <summary>True when there is something to write and nothing stops it.</summary>
+    public bool CanWrite => Refused is null && !Blockers.Any() && Cells.Any(c => c.Status == GameWriteBackStatus.Ready);
+}
+
+/// <summary>What a write-back wrote.</summary>
+/// <param name="Textures">Each texture rewritten, relative to the project.</param>
+/// <param name="Backups">Where each original was copied, full paths; empty with no backup folder.</param>
+/// <param name="Written">The cells written.</param>
+public sealed record GameWriteBackResult(
+    IReadOnlyList<string> Textures,
+    IReadOnlyList<string> Backups,
+    IReadOnlyList<GameWriteBackCell> Written);
+
+/// <summary>
+/// A write-back that stopped. Nothing in the game project was changed unless
+/// <see cref="Replaced"/> names textures: replacing several is one rename each,
+/// and a later rename can be refused after an earlier one landed. The document's
+/// record matches every texture named there.
+/// </summary>
+public sealed class GameWriteBackException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>Textures already replaced when it stopped, relative to the project; empty almost always.</summary>
+    public IReadOnlyList<string> Replaced { get; init; } = [];
+}
+
+/// <summary>
+/// Writes a document's drawings back over the sprites it was opened from —
+/// step 3 of docs/DESIGN-unity-link.md.
+/// </summary>
+public static partial class GameLinkWriteBack
+{
+    /// <summary>
+    /// Works out what a write-back would do, reading the game project and
+    /// writing nothing. <paramref name="index"/> must be a scan of the project
+    /// the document was opened from, made now: every cell is checked against
+    /// the slicing as it is today.
+    /// </summary>
+    public static GameWriteBackPlan Plan(Doc doc, UnityProjectIndex index, GameWriteBackOptions? options = null) =>
+        PlanChecked(doc, index, options ?? new GameWriteBackOptions());
+
+    /// <summary>
+    /// Writes a plan's Ready cells, and on success updates the document's record
+    /// so the next write-back is checked against what was written.
+    /// </summary>
+    /// <exception cref="GameWriteBackException">It stopped; no game file was changed unless its <see cref="GameWriteBackException.Replaced"/> says so.</exception>
+    public static GameWriteBackResult Write(Doc doc, GameWriteBackPlan plan, GameWriteBackOptions? options = null) =>
+        WriteChecked(doc, plan, options ?? new GameWriteBackOptions());
+}

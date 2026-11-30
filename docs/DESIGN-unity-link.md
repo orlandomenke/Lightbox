@@ -1,6 +1,6 @@
 # Linking a Unity project — open a game's clips, redraw them, write them back
 
-Status: **designed, not built.** Decisions: Q300. Pillar 5 (one-click export to
+Status: **steps 1–3 built** (read, open, write-back core); the dialog and the surfaces are not. Decisions: Q300, Q301. Pillar 5 (one-click export to
 game engines) gains its first *inbound* half.
 
 ## The job
@@ -228,6 +228,58 @@ The owner's condition (Q300): on a shared sheet, each frame must overwrite
    what we wrote.
 
 Single-sprite PNGs (shape 3) are the same path with a rect equal to the image.
+
+**Built 2026-11-30 (step 3): `GameLinkWriteBack.Plan` and `.Write`.** What the
+build settled that the plan above did not:
+
+- **Preview and write are two calls, and the write re-checks.** `Plan` reads
+  and renders and writes nothing — it is what the dialog (step 4) and
+  `preview_write_back` will show. `Write` writes exactly what the plan showed,
+  so a drawing changed after the preview needs a new preview; but the cells'
+  hashes are taken again as the atlas streams through, and the slicing is read
+  again from a fresh scan (a re-slice leaves the old cell's pixels alone, so the
+  hash cannot see it), so a game file or `.meta` changed after the preview still
+  stops it.
+- **The record is the document's, so nothing in it is followed.** The texture
+  is the one the project's guid map names today; a record naming another path
+  is stale, not a destination. The cell must still be sliced exactly where it
+  was, and a cell overlapping **another sprite's slice** stops the write naming
+  that sprite — the owner's condition read literally, since writing the overlap
+  would change the neighbour. A texture whose `.meta` has a sprite the reader
+  could not use is refused too: that sprite is invisible to the overlap check.
+- **A frame with nothing drawn is left alone**, not cleared. Write-back on a
+  half-redrawn clip keeps the game's own sprites for the rest, which is what
+  keeps the game playable at every step.
+- **A sprite shown at two exposures** is written once if both drawings are
+  identical and stops the write if they differ: one cell holds one drawing.
+- **Growing a cell is not built.** Ink past a cell is reported per side
+  (*"draws 14 px past its cell on the left"*) and stops the write unless the
+  artist chooses to clip. Growing needs the `.meta` written, which this never does.
+- **The atlas is streamed, never held**: read by `PngRows`, written by
+  Lightbox's own `PngRowWriter` (8-bit RGBA, adaptive filters). Of the chunks
+  ahead of the image data, the known colour and physical ones and unknown ones
+  marked safe to copy are carried over (PNG spec 14.2); the rest describe the
+  old image data — an APNG's animation control, say — and are dropped. An RGB texture is refused —
+  it cannot hold a cleared cell. Text chunks after the image data are not
+  carried over; Unity does not read them.
+- **The proof decodes the written file**, through the reader rather than the
+  writer, beside the original — so it checks the encoder as well as the rects.
+  `AWrongRectIsCaughtByTheProofAndNothingIsWritten` paints one pixel to the
+  right and must abort with the project byte-for-byte unchanged.
+- **Every texture is staged and proved before any is replaced**; each is then
+  copied outside the project (Lightbox's own data folder, so Unity never imports
+  a backup — a new folder per write, so a second write-back can never replace
+  the first one's copy of the true original) and replaced by a rename. Two
+  renames are not one: if a later one is refused (the file held open), the
+  record is updated for each texture as it landed and the error names them
+  (`GameWriteBackException.Replaced`), so the next write-back is not mistaken
+  about the artist's own write. The staging file starts with a dot, which
+  Unity ignores, and is deleted on every path out.
+- **The record follows the file**: each written sprite's hash is updated on
+  every exposure that shows it, so the next write-back is checked against what
+  was written, and a second document still holding the old hash is stopped.
+  The update is to the document in memory: **step 4 must mark it changed**, or
+  closing without saving leaves every written sprite looking stale next time.
 
 ## What is deliberately not in this
 
