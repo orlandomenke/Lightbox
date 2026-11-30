@@ -1177,4 +1177,24 @@ public class ImageResizeTests
             $"Scene grew {string.Join(", ", unaccounted)}. If it holds a document coordinate, "
             + "scale it in ImageResize.Apply; if it does not, say so in this test's list.");
     }
+
+    [Fact]
+    public void AKeyedLayerMoveAndItsPivotFollowTheMarks()
+    {
+        var doc = DocumentFactory.CreateDoc(960, 540, 12);
+        var layer = doc.Scene.Layers[^1];
+        layer.Motion = new LayerMotion { PivotX = 100, PivotY = 50 };
+        LayerMotionOps.SetKey(layer, LayerChannel.X, 0, 30);
+        LayerMotionOps.SetKey(layer, LayerChannel.Y, 0, -10);
+        LayerMotionOps.SetKey(layer, LayerChannel.Rotation, 0, 45);
+
+        ImageResize.Apply(doc, 1920, 1080, new FakeResampler());
+
+        var at = LayerMotionOps.At(layer, 0);
+        Assert.Equal(200, at.PivotX, 6);
+        Assert.Equal(100, at.PivotY, 6);
+        Assert.Equal(60, at.X, 6);
+        Assert.Equal(-20, at.Y, 6);
+        Assert.Equal(45, at.RotationDeg, 6); // a ratio, not a length
+    }
 }
