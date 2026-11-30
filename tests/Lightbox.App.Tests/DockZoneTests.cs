@@ -153,6 +153,32 @@ public class DockZoneTests
     }
 
     [Fact]
+    public void ATabPulledFromAGroupOnAFullSideIsOfferedTheJoinItWillGet()
+    {
+        // "Already on this side, so only moving within it" holds for a panel
+        // alone in its slot. The front tab of a group leaves the group standing
+        // when it is pulled out, so the side stays full and DockLayout tabs it
+        // into the nearest slot — the split band previewed a fifth slot that
+        // would never open. In the default layout Color fronts a group of four.
+        PanelSlot Slot(DockPanelId id, int order) =>
+            new(id, DockSide.Right, order, new(900, order * 200, 300, 200));
+        var full = new[]
+        {
+            Slot(DockPanelId.Sheets, 0), Slot(DockPanelId.Layers, 1),
+            Slot(DockPanelId.Color, 2), Slot(DockPanelId.Navigator, 3),
+        };
+        Assert.True(DockLayout.Default().SlotOf(DockPanelId.Color).Count > 1);
+
+        var drop = At(1050, 380, DockPanelId.Color, full);
+        Assert.Equal(DockPanelId.Layers, drop!.Value.IntoGroupOf);
+
+        // The whole group carried does close its slot: that one is a move.
+        var group = DockZones.Resolve(
+            1050, 380, Content, full, DockPanelId.Color, DockLayout.Default(), wholeGroup: true);
+        Assert.Null(group!.Value.IntoGroupOf);
+    }
+
+    [Fact]
     public void ThePreviewIsABandAtTheBoundarySoTheNeighbourVisiblyMakesRoom()
     {
         // A highlight floating over the panel does not tell you what you are

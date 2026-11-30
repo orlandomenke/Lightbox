@@ -1010,7 +1010,7 @@ public partial class MainWindow : IFollowsUiScale
     }
 
     /// <summary>Where every docked panel currently is, in RootGrid coordinates.</summary>
-    private List<PanelSlot> CurrentSlots()
+    internal List<PanelSlot> CurrentSlots()
     {
         var slots = new List<PanelSlot>();
         var layout = _vm.Workspace.Layout;
@@ -1019,10 +1019,17 @@ public partial class MainWindow : IFollowsUiScale
             var side = layout.SideOf(id);
             if (side is DockSide.Hidden or DockSide.Floating) continue;
             Visual visual = panel;
-            // TransformToVisual returns null for a panel that is not in this
-            // window's tree — parked in the pool, or floating — which is
-            // exactly the set that has no slot to report.
-            if (!panel.IsVisible) continue;
+            // Effectively visible, not IsVisible. A tab behind another is
+            // parked in PanelPool, which is invisible — the docker's own flag
+            // stays true, it is still in this window's tree so TransformToVisual
+            // answers, and its Bounds are whatever its last arrange left. Taking
+            // those as a slot stood a phantom at the pool's origin with the size
+            // it last had in a strip: over the tool rail and the left sidebar,
+            // where it caught the pointer and drew the highlight where nothing
+            // is. And every phantom counted against the four-slot cap, so a lone
+            // left docker with four tabs read as a full side and could not be
+            // split. The same test DockerUnderPointer has always used.
+            if (!panel.IsEffectivelyVisible) continue;
             // The whole transform, not just the origin: a docked panel sits in
             // a scaled region (Q200), so its own width, header and tabs are
             // all in units the window's coordinates are not. Translating only
