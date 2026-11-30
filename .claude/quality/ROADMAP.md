@@ -880,6 +880,34 @@ it is re-rendered rather than recorded. What is missing is only presentation.
     first run: every fixture omitted the trailing image data section, which
     `psd_tools` rejects as corrupt, so the reader had been green against files no
     other application would open.
+- [ ] Open a Krita file, animation included `evidence: KraReader, KraDocumentImport, KraReadTests, KraImportTests, KraHostileInputTests, AKritaKeyframeHeldForSixFramesIsOneDrawingInSixCels, EveryLayerKindLightboxCannotDrawIsRefusedByName`
+  - **Why, when PSD import already exists.** A still painting already comes
+    across: Krita saves a `.psd`, and what a `.kra` adds over that for a single
+    image is one menu less. What it adds for animation is everything — PSD has
+    one frame, so a Krita animation reaches Lightbox today as its current frame
+    and nothing else. The owner animates in Krita as well as painting there
+    (2026-11-30), which is what moved this from a convenience to an item.
+  - **What it would read.** A `.kra` is a zip: `maindoc.xml` holds the layer
+    tree (names, visibility, opacity, blend modes, locks, groups, masks) and the
+    animation (frame rate, range, and per layer a keyframes file naming which
+    pixel file each keyframe uses); each pixel file is Krita's tiled layer
+    format, 64×64 tiles, each LZF-compressed. The details are to be confirmed
+    against files Krita actually writes, the way the PSD fixtures were
+    cross-checked against `psd_tools`, not taken from this paragraph.
+  - **How it maps.** A layer becomes a layer, a keyframe's pixels a baseline
+    exactly as a PSD layer's are, and a keyframe held until the next one the
+    *same* `Frame` in each of those cels — a hold, as `HeldDrawings` defines it,
+    not a copy per cel. The refusal is the PSD one, by name and all at once:
+    filter, fill, vector, clone and file layers, transform and colorize masks,
+    and anything else Lightbox has no model for.
+  - **Not decided, and to be asked before building rather than guessed**:
+    what happens to Krita's animated layer properties (opacity and transform
+    keyframes) — refused, or dropped with a warning — and whether Krita's audio
+    track comes across as the scratch track.
+  - **Cost: L.** Roughly the PSD importer again — the reader and its hostile-input
+    suite are most of it (a zip of attacker-shaped XML and an LZF decoder are
+    two places a length can lie) — plus the timing mapping, which PSD never
+    needed. The sensitivity review is a new importer's review in full.
 - [x] Tablet optimization `evidence: PressureTests, PressureVmTests, PenDiagnostic`
 - [x] Export an image sequence with a range, a step, a format and each held drawing once (Q220) `evidence: ImageSequenceExporter, ImageSequenceSettings, ImageSequenceDialogViewModel, ImageSequenceWindow, ImageSequenceExportTests, ImageSequenceDialogTests, TheDefaultsWriteByteForByteWhatExportPngsAlwaysWrote, UniqueFramesWritesAHeldDrawingOnceAndCountsFromOne, UniqueIsJudgedOnThePictureNotOnOneLayersHolds, TimelineNumbersKeepsEachFilesFrameNumberAndLeavesTheGaps, TransparentPaperLeavesThePaperOutAndTheDrawingIn, APrefixCannotNameAnotherFolderOrAnIllegalFile, ExportingASequenceIsARegisteredCommand`
   - *Export PNGs…* was a folder picker and nothing else: every frame, PNG, the document's size. It is now **Export image sequence…** with a window — format, quality, size, a frame range (typed, or taken from an animation tag), every Nth frame, the file name, padding and first number, and the paper left out or filled in. Untouched, it writes byte for byte what it wrote before, and a test compares the two.
