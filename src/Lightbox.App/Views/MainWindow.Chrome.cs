@@ -39,7 +39,57 @@ public partial class MainWindow
         {
             if (node is Button or Menu or MenuItem) return;
         }
-        BeginMoveDrag(e);
+        // B507. Avalonia's Win32 move serves only the primary pointer: for any
+        // other it throws "BeginMoveDrag Failed" from a dispatcher callback,
+        // where nothing can catch it, and the app dies. A pen whose driver also
+        // emulates a mouse is two devices, and the second is not primary — the
+        // owner's tablet press on the title bar. Those move the window here.
+        if (e.Pointer.IsPrimary)
+        {
+            BeginMoveDrag(e);
+            return;
+        }
+        // Maximised has nowhere to be dragged to; the system move would restore
+        // first, and doing that by hand is more than a crash fix should carry.
+        if (WindowState != WindowState.Normal) return;
+        _titleDrag = (e.Pointer, this.PointToScreen(e.GetPosition(this)), Position);
+        e.Pointer.Capture(TitleBar);
+        e.Handled = true;
+    }
+
+    /// <summary>A title-bar move this window is doing itself (B507): the
+    /// pointer, where it was pressed on screen, and where the window was.</summary>
+    private (IPointer Pointer, PixelPoint Pressed, PixelPoint Origin)? _titleDrag;
+
+    private void OnTitleBarMoved(object? sender, PointerEventArgs e)
+    {
+        if (_titleDrag is not { } drag || !ReferenceEquals(drag.Pointer, e.Pointer)) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            EndTitleDrag();
+            return;
+        }
+        var now = this.PointToScreen(e.GetPosition(this));
+        Position = drag.Origin + (now - drag.Pressed);
+        e.Handled = true;
+    }
+
+    private void OnTitleBarReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_titleDrag is not { } drag || !ReferenceEquals(drag.Pointer, e.Pointer)) return;
+        EndTitleDrag();
+        e.Handled = true;
+    }
+
+    private void OnTitleBarCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (_titleDrag is { } drag && ReferenceEquals(drag.Pointer, e.Pointer)) _titleDrag = null;
+    }
+
+    private void EndTitleDrag()
+    {
+        _titleDrag?.Pointer.Capture(null);
+        _titleDrag = null;
     }
 
     private void OnTitleBarDoubleTapped(object? sender, TappedEventArgs e)
