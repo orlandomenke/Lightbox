@@ -170,6 +170,7 @@ public partial class GameWriteBackDialog : Window
         if (doc.GameSource is not { } source) return "This document was not opened from a game clip.";
         var clip = Path.GetFileName(source.Clip);
         if (root.Length == 0) return $"Choose the Unity project {clip} was opened from.";
+        if (GameFolder.Problem(root) is { } refused) return refused;   // before any look at the folder (Q303)
         if (!Directory.Exists(root) || !UnityProjectScanner.LooksLikeUnityProject(root))
             return $"That folder is not a Unity project. Choose the one {clip} was opened from.";
         if (UnityProjectScanner.Inside(root, source.Clip) is not { } full || !File.Exists(full))

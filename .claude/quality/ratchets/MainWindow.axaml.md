@@ -1,6 +1,6 @@
 # src/Lightbox.App/Views/MainWindow.axaml
 
-budget: 4437
+budget: 4443
 
 ## Why it is here despite being XAML
 
@@ -358,3 +358,8 @@ leaves a number nobody can account for. So every reason above stays, and
   *Export for a game engine…*. The handler went to `MainWindow.ProjectFiling.cs`
   and the dialog to its own `GameWriteBackDialog.axaml`; +3 over main, the size
   of the item.
+- **→ 4,443** (2026-11-30): the *Game clips* docker (Q300, step 5) — its two-line
+  Window ▸ Dockers checkbox and its four-line host in the panel pool, the same
+  shape as the Effects docker beside it. The panel itself is its own
+  `GameClipsPanel.axaml` on `GameClipsViewModel`; +6 over step 4, the size of
+  the registration.

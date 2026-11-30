@@ -690,7 +690,7 @@ public partial class MainWindow
     private async void OnWriteBackToGameClicked(object? sender, RoutedEventArgs e)
     {
         if (!_vm.CanWriteBackToGame) return;
-        var dialog = new GameWriteBackDialog(_vm.Doc, null, _vm.NoteGameSourceWritten);
+        var dialog = new GameWriteBackDialog(_vm.Doc, _vm.GameLinkRoot, _vm.NoteGameSourceWritten);
         await dialog.ShowDialog(this);
     }
 

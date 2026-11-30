@@ -464,6 +464,20 @@ public sealed class ProjectManifest
     public Dictionary<string, ExportRecord>? ExportRecords { get; set; }
 
     /// <summary>
+    /// That this project draws for a game, and which engine's (Q300). Null and
+    /// absent until a game is linked; the game's folder is never here (Q302).
+    /// </summary>
+    public GameLink? GameLink { get; set; }
+
+    /// <summary>
+    /// Keys a newer build wrote that this one does not know, carried through
+    /// untouched so an older build's save does not drop them (Q304), as a
+    /// document already does (Q230).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonExtensionData]
+    public Dictionary<string, System.Text.Json.JsonElement>? Unknown { get; set; }
+
+    /// <summary>
     /// The people working on this project, once somebody has been added.
     /// </summary>
     /// <remarks>

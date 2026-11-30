@@ -560,6 +560,13 @@ public sealed class AppSettings
     /// </remarks>
     public AutoExportSettings AutoExport { get; set; } = new();
 
+    /// <summary>
+    /// Each project's linked game folder on this machine, by project id (Q302).
+    /// Here rather than in the project file, so a shared project carries no
+    /// path. Null until a game is linked.
+    /// </summary>
+    public Dictionary<string, string>? GameLinks { get; set; }
+
     public static string Path { get; set; } = System.IO.Path.Combine(
         Lightbox.Core.ProfileFolder.Root, "settings.json");
 

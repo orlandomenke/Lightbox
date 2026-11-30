@@ -837,7 +837,9 @@ Not built. Listed so the gap is visible rather than implied.
 - A pose library, and reusable animation cycles
 
 **Interop**
-- PSD import and export
+- PSD export ([opening a PSD](10-saving-and-recovery.md#opening-a-photoshop-file) already works)
+- Opening a Krita (`.kra`) file directly, its animation included. Today, save
+  a `.psd` from Krita and open that: the layers come across, as one frame
 
 **The application**
 - This manual, in the app

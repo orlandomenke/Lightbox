@@ -729,6 +729,10 @@ public partial class MainWindow
             case "docker.editMask":
                 _vm.ToggleActiveLayerMaskEditingCommand.Execute(null);
                 break;
+            case "docker.gameClips":
+                _vm.ToggleGameClipsDockerCommand.Execute(null);
+                e.Handled = true;
+                break;
             case "docker.effects":
                 _vm.ToggleEffectsDockerCommand.Execute(null);
                 break;
