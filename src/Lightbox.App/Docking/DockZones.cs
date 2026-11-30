@@ -143,7 +143,7 @@ public static class DockZones
             // its slot with other tabs, in which case its own header is
             // somewhere to go and the whole of what rearranging tabs means.
             if (slot.Id == dragged && CountIn(slots, slot.Side) == 1 && (wholeGroup || slot.Strip.Count < 2)) return null;
-            return Beside(slot, x, y, dragged, slots, wholeGroup);
+            return Beside(slot, x, y, dragged, slots, layout, wholeGroup);
         }
 
         // Not over a panel: the edges of the free space are the offer.
@@ -167,14 +167,21 @@ public static class DockZones
         };
     }
 
+    /// <summary>How many slots a side holds — slots, not panels.</summary>
+    /// <remarks>
+    /// Distinct orders, so a caller that reports two members of one tab group
+    /// cannot make a side look fuller than it is. The cap
+    /// (<see cref="DockLayout.MaxSlotsPerSide"/>) is a count of slots, and a
+    /// lone docker with four tabs once read as a full side here.
+    /// </remarks>
     private static int CountIn(IReadOnlyList<PanelSlot> slots, DockSide side)
     {
-        var n = 0;
+        var seen = new HashSet<int>();
         foreach (var s in slots)
         {
-            if (s.Side == side) n++;
+            if (s.Side == side) seen.Add(s.Order);
         }
-        return n;
+        return seen.Count;
     }
 
     /// <summary>
@@ -217,7 +224,7 @@ public static class DockZones
     /// </remarks>
     private static DropTarget? Beside(
         PanelSlot slot, double x, double y, DockPanelId dragged, IReadOnlyList<PanelSlot> slots,
-        bool wholeGroup = false)
+        DockLayout layout, bool wholeGroup = false)
     {
         var vertical = slot.Side is DockSide.Left or DockSide.Right;
         var along = vertical ? y - slot.Bounds.Y : x - slot.Bounds.X;
@@ -242,9 +249,15 @@ public static class DockZones
         // A full side takes no new slot: DockLayout tabs the panel in instead.
         // Previewing a split there would show one outcome and deliver another,
         // so the edge offers what will actually happen — joining this panel.
-        // A panel already on this side is moving within it, which adds nothing.
-        if (CountIn(slots, slot.Side) >= DockLayout.MaxSlotsPerSide
-            && !slots.Any(s => s.Id == dragged && s.Side == slot.Side))
+        // A panel already on this side is moving within it, which adds nothing
+        // — but only if taking it out closes its slot. A tab pulled out of a
+        // group leaves the group standing, so it would open a fifth slot, and
+        // DockLayout tabs it in. The group's size is asked of the layout,
+        // because the slots list holds only the panel in front of each group.
+        var onThisSide = layout.SideOf(dragged) == slot.Side
+                         || slots.Any(s => s.Id == dragged && s.Side == slot.Side);
+        var closesItsSlot = wholeGroup || layout.SlotOf(dragged).Count < 2;
+        if (CountIn(slots, slot.Side) >= DockLayout.MaxSlotsPerSide && !(onThisSide && closesItsSlot))
         {
             return Join(slot, dragged);
         }

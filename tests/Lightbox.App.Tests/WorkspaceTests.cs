@@ -20,7 +20,7 @@ namespace Lightbox.App.Tests;
 /// one parks it instead of destroying it, and that an emptied edge collapses.
 /// </summary>
 [Collection("BrushState")]
-public sealed class WorkspaceTests : BrushStateIsolated
+public sealed class WorkspaceTests(ITestOutputHelper output) : BrushStateIsolated
 {
     /// <summary>
     /// A character called Knight owning the adopted document.
@@ -363,6 +363,88 @@ public sealed class WorkspaceTests : BrushStateIsolated
         Assert.Equal(edge, beside.Value.Preview.X);
 
         Assert.Null(w.ResolveDropAt(railRight / 2, midY, DockPanelId.Palette));
+    }
+
+    /// <summary>Where a docked docker is, in RootGrid coordinates, read off its
+    /// host — a plain Border, so the translation is exact — and its own bounds,
+    /// scaled the way the strip's ScaledChrome scales them.</summary>
+    private static Avalonia.Rect OnScreen(MainWindow w, Docker docker, string host)
+    {
+        var root = w.FindControl<Grid>("RootGrid")!;
+        var border = w.FindControl<Border>(host)!;
+        var at = Avalonia.VisualExtensions.TranslatePoint(border, default, root)!.Value;
+        var scale = ((ScaledChrome)border.Child!).Scale;
+        return new Avalonia.Rect(
+            at.X + docker.Bounds.X * scale, at.Y + docker.Bounds.Y * scale,
+            docker.Bounds.Width * scale, docker.Bounds.Height * scale);
+    }
+
+    private static void SettleLayout(MainWindow w)
+    {
+        for (var i = 0; i < 6; i++) Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.UpdateLayout();
+    }
+
+    [AvaloniaFact]
+    public void ADropOnlyEverSeesTheDockersThatAreShowing()
+    {
+        // A tab behind another is parked in the pool, which is invisible — so
+        // the docker's own IsVisible is still true and its Bounds are whatever
+        // its last arrange left. The drop resolver was handed those as slots:
+        // a docker that had been showing on the left and was then tabbed
+        // behind another stood as a phantom at the pool's origin with its old
+        // size, catching the pointer over the left sidebar and drawing the
+        // highlight where nothing is.
+        var (w, vm) = Open();
+        w.Width = 1600; w.Height = 1000;
+        vm.Workspace.Dock(DockPanelId.Layers, DockSide.Left, 0);
+        SettleLayout(w);
+        vm.Workspace.JoinGroup(DockPanelId.Navigator, DockPanelId.Layers);
+        vm.Workspace.Activate(DockPanelId.Navigator);
+        SettleLayout(w);
+
+        var layout = vm.Workspace.Layout;
+        var slots = w.CurrentSlots();
+        foreach (var s in slots)
+        {
+            output.WriteLine($"{s.Id} {s.Side}/{s.Order} {s.Bounds}");
+        }
+        foreach (var side in new[] { DockSide.Left, DockSide.Right, DockSide.Top, DockSide.Bottom })
+        {
+            Assert.Equal(layout.SlotsIn(side).Count, slots.Count(s => s.Side == side));
+        }
+
+        var shown = Strip(w, DockSide.Left).Children.OfType<Docker>().Single();
+        Assert.Equal(DockPanelId.Navigator, shown.PanelId);
+        var rect = OnScreen(w, shown, "LeftHost");
+        var drop = w.ResolveDropAt(rect.Center.X, rect.Center.Y, DockPanelId.Color);
+        Assert.Equal(DockPanelId.Navigator, drop!.Value.IntoGroupOf);
+        Assert.Equal(rect.X, drop.Value.Preview.X, 1);
+        Assert.Equal(rect.Y, drop.Value.Preview.Y, 1);
+        Assert.Equal(rect.Height, drop.Value.Preview.Height, 1);
+    }
+
+    [AvaloniaFact]
+    public void ALeftDockerHoldingFourTabsCanStillBeSplitAtItsFoot()
+    {
+        // The per-side cap is four SLOTS. Counting every tab against it made a
+        // lone left docker with four tabs a "full" side, so its foot joined it
+        // instead of splitting it — the owner's report that the right could be
+        // split in four and the left could not. The default right side has its
+        // four-tab group among other slots, which is why it never showed there.
+        var (w, vm) = Open();
+        w.Width = 1600; w.Height = 1000;
+        vm.Workspace.DockGroup(DockPanelId.Color, DockSide.Left, 0);
+        SettleLayout(w);
+        Assert.Single(vm.Workspace.Layout.SlotsIn(DockSide.Left));
+
+        var shown = Strip(w, DockSide.Left).Children.OfType<Docker>().Single();
+        var rect = OnScreen(w, shown, "LeftHost");
+        var drop = w.ResolveDropAt(rect.Center.X, rect.Bottom - 10, DockPanelId.Layers);
+
+        Assert.Null(drop!.Value.IntoGroupOf);
+        Assert.Equal(DockSide.Left, drop.Value.Side);
+        Assert.Equal(1, drop.Value.Index);
     }
 
     [AvaloniaFact]
