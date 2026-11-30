@@ -554,8 +554,9 @@ public partial class MainViewModel
         var shapes = LayerShapes.For(scene, layerIndex, CurrentFrameIndex);
         if (shapes is { Count: 0 }) return null;
         return new RenderPass(
-            _cache.Get(frame, scene.Width, scene.Height, celIndex: CurrentFrameIndex), null, layer.Opacity,
+            _cache.Get(frame, scene.Width, scene.Height, celIndex: CurrentFrameIndex), null, LayerMotionRender.Opacity(layer, CurrentFrameIndex),
             SceneRenderer.ToSkia(layer.BlendMode),
+            Matrix: LayerMotionRender.Matrix(layer, CurrentFrameIndex),
             Shapes: LayerShapes.Resolve(shapes, _cache, scene.Width, scene.Height, CurrentFrameIndex),
             Effect: EffectPasses.SelfFilter(layer, CurrentFrameIndex),
             Style: EffectPasses.SelfStyle(layer, CurrentFrameIndex));

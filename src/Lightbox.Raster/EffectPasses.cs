@@ -64,7 +64,7 @@ public static class EffectPasses
         var shapes = LayerShapes.For(layers, visible, layerIndex, frameIndex);
         if (shapes is { Count: 0 }) return null;
         return new RenderPass(
-            null, null, layer.Opacity,
+            null, null, LayerMotionRender.Opacity(layer, frameIndex),
             Shapes: LayerShapes.Resolve(shapes, cache, width, height, frameIndex),
             AdjustStack: layer.Effects, EffectFrame: frameIndex);
     }

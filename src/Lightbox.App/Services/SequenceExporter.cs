@@ -106,8 +106,8 @@ public static class SequenceExporter
             var parallax = parallaxFrame?.MatrixFor(layer.Depth);
             passes.Add(new RenderPass(
                 cache.Get(frame, scene.Width, scene.Height, celIndex: frameIndex),
-                null, layer.Opacity, SceneRenderer.ToSkia(layer.BlendMode),
-                Matrix: parallax,
+                null, LayerMotionRender.Opacity(layer, frameIndex), SceneRenderer.ToSkia(layer.BlendMode),
+                Matrix: LayerMotionRender.Within(parallax, LayerMotionRender.Matrix(layer, frameIndex)),
                 Shapes: LayerShapes.Resolve(shapes, cache, scene.Width, scene.Height, frameIndex),
                 Effect: EffectPasses.SelfFilter(layer, frameIndex),
                 Style: EffectPasses.SelfStyle(layer, frameIndex)));

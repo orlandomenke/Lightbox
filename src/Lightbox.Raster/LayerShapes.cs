@@ -42,10 +42,18 @@ public static class LayerShapes
     /// folder's shape is everything beneath, not one layer, so it is the
     /// first member <em>or</em> any of the rest. Null on every other shape.
     /// </param>
+    /// <param name="Matrix">
+    /// Where this shape is drawn relative to the pass it carves, when another
+    /// layer's keyed placement (Q305) puts it somewhere the carved layer's own
+    /// does not: a clipping base moved by its keys, a folder member moved by
+    /// its. Null for every shape that sits where the carved pass sits - the
+    /// layer's own mask always, and everything in a document nobody keyed.
+    /// </param>
     public readonly record struct ShapeSpec(
         Frame Frame, bool Inverted,
         Frame? Carve = null, bool CarveInverted = false,
-        IReadOnlyList<ShapeSpec>? Or = null);
+        IReadOnlyList<ShapeSpec>? Or = null,
+        SKMatrix? Matrix = null);
 
     /// <summary>
     /// The shapes carving <paramref name="scene"/>.Layers[<paramref name="layerIndex"/>]
@@ -83,14 +91,16 @@ public static class LayerShapes
                 : null;
             if (baseFrame is null) return [];
 
+            // The base carves where it is drawn, which its own keys decide.
+            var placed = Relative(layer, clipBase, frameIndex);
             shapes ??= [];
-            shapes.Add(new ShapeSpec(baseFrame, Inverted: false));
+            shapes.Add(new ShapeSpec(baseFrame, Inverted: false, Matrix: placed));
             // The base's own mask carves its render, so it must carve what
             // clips to it too, or the clipped layer would show over content
             // the base itself is hiding.
             if (clipBase.IsMasked)
             {
-                shapes.Add(new ShapeSpec(clipBase.Mask!.Frame, clipBase.Mask.IsInverted));
+                shapes.Add(new ShapeSpec(clipBase.Mask!.Frame, clipBase.Mask.IsInverted, Matrix: placed));
             }
         }
 
@@ -109,7 +119,7 @@ public static class LayerShapes
                 (seen ??= new List<string>(4)).Add(folder.Id);
                 var top = ShapeTopBelow(layers, folders, folder, layerIndex);
                 if (top < 0) continue;
-                if (FolderShape(layers, visible, folders, folder, top, frameIndex) is not { } shape)
+                if (FolderShape(layers, visible, folders, folder, top, frameIndex, layer) is not { } shape)
                 {
                     return []; // the whole shape is hidden or empty this frame
                 }
@@ -157,7 +167,7 @@ public static class LayerShapes
     {
         var top = scene.Layers.FindIndex(l => l.Id == folder.ShapeLayerId);
         return top >= 0 && IsWithin(scene.LayerGroups, scene.Layers[top], folder)
-            ? FolderShape(scene.Layers, scene.IsLayerVisible, scene.LayerGroups, folder, top, frameIndex)
+            ? FolderShape(scene.Layers, scene.IsLayerVisible, scene.LayerGroups, folder, top, frameIndex, null)
             : null;
     }
 
@@ -218,7 +228,7 @@ public static class LayerShapes
     /// </remarks>
     private static ShapeSpec? FolderShape(
         IReadOnlyList<Layer> layers, Func<Layer, bool> visible, IReadOnlyList<LayerGroup> folders,
-        LayerGroup folder, int top, int frameIndex)
+        LayerGroup folder, int top, int frameIndex, Layer? carved)
     {
         ShapeSpec? first = null;
         List<ShapeSpec>? rest = null;
@@ -228,9 +238,13 @@ public static class LayerShapes
             if (member.IsAdjustment || !visible(member)) continue;
             if (member.IsClipped && BaseOf(layers, i) is not null) continue;
             if (ExposureSheet.ExposedFrame(member, frameIndex) is not { } frame) continue;
+            // Each member counts where its own keys draw it (Q305).
+            var placed = carved is null
+                ? LayerMotionRender.Matrix(member, frameIndex)
+                : Relative(carved, member, frameIndex);
             var spec = member.IsMasked
-                ? new ShapeSpec(frame, Inverted: false, member.Mask!.Frame, member.Mask.IsInverted)
-                : new ShapeSpec(frame, Inverted: false);
+                ? new ShapeSpec(frame, Inverted: false, member.Mask!.Frame, member.Mask.IsInverted, Matrix: placed)
+                : new ShapeSpec(frame, Inverted: false, Matrix: placed);
             if (first is null) first = spec;
             else (rest ??= []).Add(spec);
         }
@@ -249,7 +263,26 @@ public static class LayerShapes
     /// nothing to clip to, and a layer directly above a folder does not reach
     /// into it. A folder in the docker reads as a boundary, so it is one.
     /// </remarks>
-    public static Layer? BaseOf(IReadOnlyList<Layer> layers, int layerIndex)
+    public static Layer? BaseOf(IReadOnlyList<Layer> layers, int layerIndex) => BaseOfCore(layers, layerIndex);
+
+    /// <summary>
+    /// Where <paramref name="other"/> is drawn, seen from inside the pass of
+    /// <paramref name="carved"/>: the carved layer's placement undone, then the
+    /// other's applied. Null when the two sit together, which is every pair in
+    /// a document nobody keyed.
+    /// </summary>
+    internal static SKMatrix? Relative(Layer carved, Layer other, int frameIndex)
+    {
+        var mine = LayerMotionRender.Matrix(carved, frameIndex);
+        var theirs = LayerMotionRender.Matrix(other, frameIndex);
+        if (mine is null) return theirs;
+        if (theirs is { } t && t == mine.Value) return null;
+        // A layer scaled flat draws nothing, so what carves it does not matter.
+        if (!mine.Value.TryInvert(out var undo)) return null;
+        return theirs is { } th ? SKMatrix.Concat(undo, th) : undo;
+    }
+
+    private static Layer? BaseOfCore(IReadOnlyList<Layer> layers, int layerIndex)
     {
         var folder = layers[layerIndex].GroupId;
         for (var i = layerIndex - 1; i >= 0; i--)
@@ -300,6 +333,7 @@ public static class LayerShapes
             cache.Get(spec.Frame, width, height, celIndex: celIndex), spec.Inverted,
             Carve: spec.Carve is { } carve ? cache.Get(carve, width, height, celIndex: celIndex) : null,
             CarveInverted: spec.CarveInverted,
-            Or: or);
+            Or: or,
+            Matrix: spec.Matrix);
     }
 }
