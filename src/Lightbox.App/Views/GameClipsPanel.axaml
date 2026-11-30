@@ -1,0 +1,74 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lightbox.App.ViewModels"
+             x:Class="Lightbox.App.Views.GameClipsPanel"
+             x:DataType="vm:GameClipsViewModel">
+  <!--
+    The game clips docker (Q300, step 5): the linked Unity project, its sprite
+    clips by folder, and Open. Bound to GameClipsViewModel only, so this file
+    never mentions MainViewModel.
+  -->
+  <!-- Header bar, list, foot: a grid so the gaps are one spacing rather than three margins. -->
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="{StaticResource Space8}">
+    <!-- The link and its two actions in a docker bar, as Reference sheets and Palette carry theirs. -->
+    <Border Grid.Row="0" Classes="dockerBar">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource Space6}">
+        <TextBlock Grid.Column="0" Text="{Binding Root, FallbackValue='No game linked', TargetNullValue='No game linked'}"
+                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="{StaticResource TypeDense}"
+                   ToolTip.Tip="{Binding Root}" />
+        <Button Grid.Column="1" Classes="text" Content="Link…" Click="OnLink" IsEnabled="{Binding !Busy}"
+                ToolTip.Tip="Choose the Unity project whose clips you are redrawing. With a project open, the link is saved on it." />
+        <Button Grid.Column="2" Classes="text" Content="Rescan" Click="OnRescan"
+                IsEnabled="{Binding CanRescan}"
+                ToolTip.Tip="Read the game project again — after adding clips or re-slicing a sheet in Unity" />
+      </Grid>
+    </Border>
+
+    <!-- The status leads the list rather than sitting at the foot: a long
+         message scrolls with the list instead of squeezing it away, and with
+         nothing linked it is the one line the empty panel says. -->
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" Padding="{StaticResource PanelPadding}">
+      <StackPanel Spacing="{StaticResource Space8}">
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontSize="{StaticResource TypeHint}"
+                   Foreground="{DynamicResource TextSecondaryBrush}" />
+        <ItemsControl ItemsSource="{Binding Groups}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="{StaticResource Space8}" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:GameClipGroup">
+              <StackPanel Spacing="{StaticResource Space2}">
+                <TextBlock Text="{Binding Folder}" FontWeight="SemiBold" FontSize="{StaticResource TypeDense}"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                <!-- Clips indent under their folder, as animations do under a folder in the project tree. -->
+                <ItemsControl ItemsSource="{Binding Clips}" Margin="{StaticResource OptionDetailIndent}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:GameClipRow">
+                      <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}">
+                        <StackPanel>
+                          <TextBlock Text="{Binding Name}" />
+                          <TextBlock Text="{Binding Detail}" FontSize="{StaticResource TypeHint}"
+                                     Foreground="{DynamicResource TextSecondaryBrush}" />
+                          <TextBlock Text="{Binding Shared}" IsVisible="{Binding Shared, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                     TextWrapping="Wrap" FontSize="{StaticResource TypeHint}"
+                                     Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                      </CheckBox>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- A quiet text action at the foot's left, like the brush panel's More settings. -->
+    <Button Grid.Row="2" Classes="text" Content="Open selected" Click="OnOpen" HorizontalAlignment="Left"
+            Margin="{StaticResource PanelPadding}" IsEnabled="{Binding !Busy}"
+            ToolTip.Tip="Each ticked clip opens as its own document, named after the clip, with the game's sprites on a locked placeholder layer" />
+  </Grid>
+</UserControl>
