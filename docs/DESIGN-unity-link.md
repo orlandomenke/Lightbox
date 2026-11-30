@@ -1,6 +1,6 @@
 # Linking a Unity project — open a game's clips, redraw them, write them back
 
-Status: **steps 1–3 built** (read, open, write-back core); the dialog and the surfaces are not. Decisions: Q300, Q301. Pillar 5 (one-click export to
+Status: **steps 1–4 built** (read, open, write-back core, the dialog); the project link, clips docker and MCP are not. Decisions: Q300, Q301. Pillar 5 (one-click export to
 game engines) gains its first *inbound* half.
 
 ## The job
@@ -280,6 +280,25 @@ build settled that the plan above did not:
   was written, and a second document still holding the old hash is stopped.
   The update is to the document in memory: **step 4 must mark it changed**, or
   closing without saving leaves every written sprite looking stale next time.
+
+**Built 2026-11-30 (step 4): `GameWriteBackDialog`.** What the build settled:
+
+- **Two pictures per sprite, not three.** The plan asked for *placeholder |
+  new | game cell after write*; the third is the second by construction, since
+  the write refuses unless the file decodes to exactly the new cell. The first
+  is the cell as the game file holds it *now* — read from the file, not the
+  placeholder layer, which is premultiplied and was read when the clip opened.
+- **The game project's folder is asked for**, and remembered for the session,
+  until step 5's `gameLink` gives it a home on the project. A folder that is not
+  a Unity project, or has no such clip, is said so by name.
+- **Previews never write.** The folder, the clip box and opening the window all
+  re-plan; only **Write back** writes, and it writes what was shown. A newer
+  preview always wins over a slower older one.
+- **No key by default** (`file.writeBackToGame`): it writes into another
+  program's files and should be reached on purpose; Ctrl+Shift+W stays a
+  suggestion in the editor.
+- **A write marks the tab changed**, so the record's new hashes are saved; a
+  part-way write that replaced anything does too.
 
 ## What is deliberately not in this
 

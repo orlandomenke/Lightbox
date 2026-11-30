@@ -183,6 +183,60 @@ motion **exactly as you saw it**: IK, constraints, spline chains and jiggle
 are already baked into the per-frame samples, so nothing in the engine has to
 re-solve anything. A document with no rig writes neither file.
 
+## Writing a clip back into the game
+
+The other direction: a game whose characters run on placeholder animation, and
+you redrawing it clip by clip without ever leaving the game broken.
+
+*Planned:* opening a Unity project's clips from inside Lightbox — linking the
+project and picking clips from a docker. Until that lands, a clip document comes
+from the importer through an agent or a script; what follows is what happens
+once you have one.
+
+A clip opens with the game's own sprites on a locked, dimmed **Placeholder**
+layer that is never exported, and an empty **Drawing** layer above it, timed the
+same way: a new drawing wherever the game shows a new sprite. Every frame is
+lined up on the character's pivot, so the feet stay on one line however the
+sprites were cut. Draw over the placeholder on any layers you like — everything
+that would export is what goes back.
+
+**File ▸ Write back to game…** opens a window that previews and writes nothing
+until you say so:
+
+- **Game project** — the Unity folder the clip came from. Lightbox remembers the
+  last one for the session; **Browse…** picks another. A folder without the clip
+  in it is said so, by name.
+- **One row per sprite** — the cell as the game shows it now beside the cell as
+  it will be, which frames show it, and what will happen to it:
+  - *Will be written* — drawn, and nothing in the way.
+  - *Not drawn yet* — left exactly as the game has it, so a half-finished clip
+    still plays.
+  - *Ink past its cell* — you drew outside the sprite's rectangle. A cell on a
+    shared sheet cannot grow without overlapping its neighbour, so either tick
+    **Cut the ink off at the cell's edge** or redraw it inside.
+  - *Two different drawings* — the game shows this sprite twice and you drew
+    it two ways; one cell holds one drawing.
+  - *Changed in the game* — someone edited that sprite, re-cut the sheet, or
+    another clip's write-back got there first since this clip was opened.
+    Lightbox will not write over work it never saw; reopen the clip.
+  - *Also shown by …* — another clip uses the same sprite and changes with it.
+- **Each sheet** the write touches, with the cells it will change outlined — the
+  picture to check on an atlas a dozen clips share.
+
+Anything that stops the write is listed in amber at the top, and **Write back**
+stays off until it is resolved. When you press it, Lightbox rewrites the sheet
+beside the original, decodes the result again and refuses unless every pixel
+outside your cells is byte-for-byte what it was; only then does it replace the
+sheet. The original is copied first to Lightbox's own folder, never into the
+game project, and the window says where. The `.meta` and `.anim` files are
+never touched, so Unity's clips, controllers and prefabs need nothing — Unity
+reimports the picture when you switch back to it.
+
+A write-back changes the clip document too — it remembers what it wrote, so the
+next one can tell your own change from someone else's — so **save the clip
+afterwards**. The command has no key by default; give it one in **Edit ▸
+Configure ▸ Shortcuts** under *File*.
+
 ## Exporting the rig — DragonBones
 
 The **Rig + DragonBones** format exports the skeleton and its motion as a

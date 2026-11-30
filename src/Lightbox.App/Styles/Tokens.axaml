@@ -133,6 +133,17 @@
        a 16:9 drawing at the dialog's inner width — (SizeDialogWidth − 2 ×
        DialogPadding) × 9/16. Keep it in step with both. -->
   <x:Double x:Key="SizeDialogPreview">252</x:Double>
+  <!-- The game write-back dialog (Q300). Wider than SizeDialogWidth on
+       purpose: a sprite sheet is shown up to 580 across (SheetWidth in the
+       code) so a wide atlas reads, plus the two DialogPadding sides. The list
+       holds about five rows before it scrolls, so the button stays on screen.
+       A thumbnail is 64 shown 1:1 — a pixel-art sprite must not be resampled —
+       inside a one-pixel frame, hence the 66. -->
+  <x:Double x:Key="SizeWriteBackWidth">620</x:Double>
+  <x:Double x:Key="SizeWriteBackMaxHeight">820</x:Double>
+  <x:Double x:Key="SizeWriteBackList">360</x:Double>
+  <x:Double x:Key="SizeWriteBackThumb">64</x:Double>
+  <x:Double x:Key="SizeWriteBackThumbFrame">66</x:Double>
   <!-- The resize dialog's anchor grid and the outline preview beside it: one
        height, so the two read as one control. Three 36 px cells, the anchor
        grid's size before it was a token. -->

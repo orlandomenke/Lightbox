@@ -13,8 +13,8 @@ namespace Lightbox.App.Tests;
 /// </summary>
 public class GameLinkWriteBackTests : IDisposable
 {
-    private static readonly string Atlas = Guid(2);
-    private static readonly SKColor Ink = new(255, 0, 255, 255);
+    internal static readonly string Atlas = Guid(2);
+    internal static readonly SKColor Ink = new(255, 0, 255, 255);
 
     private readonly string _backups = Path.Combine(Path.GetTempPath(), "lightbox-wb-" + System.Guid.NewGuid().ToString("N"));
 
@@ -25,9 +25,9 @@ public class GameLinkWriteBackTests : IDisposable
 
     private GameWriteBackOptions Options(bool clip = false) => new() { BackupDirectory = _backups, ClipOverflow = clip };
 
-    private sealed record Cell(string Name, long Id, int X, int Y, int W, int H, SKColor Fill);
+    internal sealed record Cell(string Name, long Id, int X, int Y, int W, int H, SKColor Fill);
 
-    private static readonly Cell[] HeroCells =
+    internal static readonly Cell[] HeroCells =
     [
         new("Hero_1", 201, 0, 0, 40, 60, new SKColor(200, 0, 0, 255)),
         new("Hero_2", 202, 50, 30, 70, 50, new SKColor(0, 0, 200, 255)),
@@ -36,7 +36,7 @@ public class GameLinkWriteBackTests : IDisposable
         new("Other", 299, 0, 70, 30, 30, new SKColor(0, 160, 0, 255)),
     ];
 
-    private static byte[] AtlasPng(int w, int h, IEnumerable<Cell> cells)
+    internal static byte[] AtlasPng(int w, int h, IEnumerable<Cell> cells)
     {
         using var bmp = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul));
         bmp.Erase(new SKColor(10, 20, 30, 40)); // not transparent, so a cleared gap would show
@@ -52,7 +52,7 @@ public class GameLinkWriteBackTests : IDisposable
         return data.ToArray();
     }
 
-    private static Project Hero(params Key[] keys)
+    internal static Project Hero(params Key[] keys)
     {
         var p = new Project();
         p.Write("Assets/Hero.png", AtlasPng(160, 100, HeroCells));
@@ -63,7 +63,7 @@ public class GameLinkWriteBackTests : IDisposable
         return p;
     }
 
-    private static Doc Open(Project p)
+    internal static Doc Open(Project p)
     {
         var index = UnityProjectScanner.Scan(p.Root);
         return UnityClipImport.Open(index, index.Clips.First(c => c.RelativePath.EndsWith("Run.anim"))).Document;
@@ -72,18 +72,18 @@ public class GameLinkWriteBackTests : IDisposable
     private GameWriteBackPlan Plan(Project p, Doc doc, bool clip = false) =>
         GameLinkWriteBack.Plan(doc, UnityProjectScanner.Scan(p.Root), Options(clip));
 
-    private static GameSourceFrame Record(Doc doc, long sprite) =>
+    internal static GameSourceFrame Record(Doc doc, long sprite) =>
         doc.GameSource!.Tracks[0].Frames.First(f => f.Sprite == sprite);
 
     /// <summary>Where a sprite's cell sits on the canvas.</summary>
-    private static SKRectI OnCanvas(Doc doc, long sprite)
+    internal static SKRectI OnCanvas(Doc doc, long sprite)
     {
         var r = Record(doc, sprite);
         return SKRectI.Create(r.CanvasOffset![0], r.CanvasOffset[1], r.Cell![2], r.Cell[3]);
     }
 
     /// <summary>Paints on the drawing layer's drawing at <paramref name="frame"/>.</summary>
-    private static void Draw(Doc doc, int frame, Action<SKCanvas> paint)
+    internal static void Draw(Doc doc, int frame, Action<SKCanvas> paint)
     {
         var layer = doc.Scene.Layers.First(l => l.Id == doc.GameSource!.Tracks[0].DrawingLayerId);
         var f = layer.Cels[frame].Frame ?? throw new InvalidOperationException($"no drawing starts at {frame}");
@@ -101,10 +101,10 @@ public class GameLinkWriteBackTests : IDisposable
         f.PngBase64 = Lightbox.Raster.PngCodec.Encode(bmp);
     }
 
-    private static void Fill(Doc doc, int frame, SKRectI r, SKColor c) =>
+    internal static void Fill(Doc doc, int frame, SKRectI r, SKColor c) =>
         Draw(doc, frame, canvas => canvas.DrawRect(SKRect.Create(r.Left, r.Top, r.Width, r.Height), new SKPaint { Color = c }));
 
-    private static SKBitmap Read(Project p, string rel = "Assets/Hero.png")
+    internal static SKBitmap Read(Project p, string rel = "Assets/Hero.png")
     {
         using var codec = SKCodec.Create(Path.Combine(p.Root, rel));
         var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
@@ -114,13 +114,13 @@ public class GameLinkWriteBackTests : IDisposable
     }
 
     /// <summary>A sprite's cell in the texture, top-left pixels, from the fixture.</summary>
-    private static SKRectI InTexture(long id)
+    internal static SKRectI InTexture(long id)
     {
         var c = HeroCells.Single(c => c.Id == id);
         return SKRectI.Create(c.X, 100 - c.Y - c.H, c.W, c.H);
     }
 
-    private static byte[] Bytes(Project p, string rel) => File.ReadAllBytes(Path.Combine(p.Root, rel));
+    internal static byte[] Bytes(Project p, string rel) => File.ReadAllBytes(Path.Combine(p.Root, rel));
 
     // ---- the promise ---------------------------------------------------------
 
@@ -462,6 +462,21 @@ public class GameLinkWriteBackTests : IDisposable
 
         var hero1 = Plan(p, doc).Cells.Single(c => c.Sprite == 201);
         Assert.Equal(GameWriteBackStatus.Stale, hero1.Status);
+    }
+
+    [Fact]
+    public void ADamagedRecordIsRefusedRatherThanCrashingThePreview()
+    {
+        using var p = Hero();
+        var doc = Open(p);
+        Fill(doc, 0, OnCanvas(doc, 201), Ink);
+        var hero2 = Record(doc, 202);
+        hero2.Cell![0] = -5;
+        hero2.SourceHash = null;   // a cell that is not written, but still read for its picture
+
+        var plan = Plan(p, doc);
+        Assert.NotNull(plan.Refused);
+        Assert.False(plan.CanWrite);
     }
 
     [Fact]

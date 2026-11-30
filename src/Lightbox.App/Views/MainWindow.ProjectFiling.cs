@@ -682,6 +682,19 @@ public partial class MainWindow
     }
 
     /// <summary>
+    /// <c>File ▸ Write back to game…</c> — a clip opened from a game goes back
+    /// into the game's own sprite cells (Q300). The dialog previews; only its
+    /// button writes, and a write marks the tab changed so the record it updated
+    /// is saved.
+    /// </summary>
+    private async void OnWriteBackToGameClicked(object? sender, RoutedEventArgs e)
+    {
+        if (!_vm.CanWriteBackToGame) return;
+        var dialog = new GameWriteBackDialog(_vm.Doc, null, _vm.NoteGameSourceWritten);
+        await dialog.ShowDialog(this);
+    }
+
+    /// <summary>
     /// <c>File ▸ Export for a game engine…</c> — the entry point Pillar 5 did not have.
     /// </summary>
     /// <remarks>

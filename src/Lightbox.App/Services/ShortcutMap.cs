@@ -613,6 +613,12 @@ public sealed class ShortcutMap
             // all the same, so it can be found in the editor and given one.
             new("file.exportImageSequence", "Export image sequence", "File", null),
 
+            // Q300, step 4. Unbound by default for the export's reason, and one
+            // more: it writes into another program's files, so it should be
+            // reached on purpose. The design proposed Ctrl+Shift+W; it stays a
+            // suggestion an artist can bind here rather than a reflex to trip.
+            new("file.writeBackToGame", "Write back to game", "File", null),
+
             // B58. The rig had no shortcut, no menu item and no binding, so the mode
             // could not be switched on and none of the editing behind it was
             // reachable. `Ctrl+R` is taken by the rulers, so this is the next key

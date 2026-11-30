@@ -1,0 +1,108 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:Lightbox.App.Views"
+        x:Class="Lightbox.App.Views.GameWriteBackDialog"
+        x:DataType="views:GameWriteBackDialog"
+        Title="Write back to game"
+        Icon="/Assets/lightbox.ico"
+        Width="{StaticResource SizeWriteBackWidth}" SizeToContent="Height" MaxHeight="{StaticResource SizeWriteBackMaxHeight}"
+
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+  <!-- Wider than its siblings on purpose; Tokens.axaml (SizeWriteBack*) says why. -->
+  <StackPanel Margin="{StaticResource DialogPadding}" Spacing="{StaticResource Space10}">
+
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+      <TextBlock Grid.Column="0" Width="{StaticResource SizeDialogLabel}" Text="Game project" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" x:Name="RootBox" LostFocus="OnRootCommitted"
+               TextChanged="OnRootTyped" KeyDown="OnRootKeyDown"
+               PlaceholderText="The Unity project this clip was opened from" />
+      <Button Grid.Column="2" x:Name="BrowseButton" Classes="text" Content="Browse…" Click="OnBrowse" />
+    </Grid>
+
+    <!-- Whatever stops the write, said before anything else: the button is
+         off while this shows, and a greyed button with no reason is a puzzle. -->
+    <Border x:Name="PlanNotice" Classes="notice warning" IsVisible="False">
+      <TextBlock x:Name="PlanNoticeText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" />
+    </Border>
+
+    <!-- One row per sprite: what the game shows today beside what it will
+         show after the write. The automatic half of the check (the proof) runs
+         inside the write; this is the half a person does. -->
+    <ScrollViewer MaxHeight="{StaticResource SizeWriteBackList}" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl x:Name="RowList" ItemsSource="{Binding Rows}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Spacing="{StaticResource Space8}" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="views:GameWriteBackRow">
+            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="{StaticResource Space8}">
+              <Border Grid.Column="0" Width="{StaticResource SizeWriteBackThumbFrame}" Height="{StaticResource SizeWriteBackThumbFrame}" BorderThickness="1"
+                      BorderBrush="{DynamicResource BorderBrush}"
+                      ToolTip.Tip="In the game now">
+                <Image Source="{Binding Now}" Width="{StaticResource SizeWriteBackThumb}" Height="{StaticResource SizeWriteBackThumb}" Stretch="None" />
+              </Border>
+              <Border Grid.Column="1" Width="{StaticResource SizeWriteBackThumbFrame}" Height="{StaticResource SizeWriteBackThumbFrame}" BorderThickness="1"
+                      BorderBrush="{DynamicResource BorderBrush}"
+                      ToolTip.Tip="After write-back">
+                <Image Source="{Binding After}" Width="{StaticResource SizeWriteBackThumb}" Height="{StaticResource SizeWriteBackThumb}" Stretch="None" />
+              </Border>
+              <StackPanel Grid.Column="2" Spacing="{StaticResource Space2}" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Frames}" FontSize="{StaticResource TypeDense}" Opacity="0.7" />
+                <TextBlock Text="{Binding Status}" FontSize="{StaticResource TypeDense}" />
+                <TextBlock Text="{Binding Reason}" IsVisible="{Binding Reason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" Opacity="0.85" />
+                <TextBlock Text="{Binding Shared}" IsVisible="{Binding Shared, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" Opacity="0.85" />
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+
+    <!-- Each sheet the write touches, with the cells it will change outlined:
+         on a shared atlas, the picture that says "only these". -->
+    <ItemsControl x:Name="SheetList" ItemsSource="{Binding Sheets}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <StackPanel Spacing="{StaticResource Space8}" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="views:GameWriteBackSheet">
+          <StackPanel Spacing="{StaticResource Space4}">
+            <TextBlock Text="{Binding Texture}" FontSize="{StaticResource TypeDense}" Opacity="0.7" />
+            <!-- Framed like the thumbnails above; already scaled to fit in the code. -->
+            <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" HorizontalAlignment="Left">
+              <Image Source="{Binding Image}" Stretch="None" />
+            </Border>
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <!-- Its own grid, so hiding it leaves no gap (DESIGN.md, Dialogs). -->
+    <Grid x:Name="ClipRow" ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="False">
+      <TextBlock Grid.Column="0" Width="{StaticResource SizeDialogLabel}" Text="Past the cell" VerticalAlignment="Center" />
+      <CheckBox Grid.Column="1" x:Name="ClipBox" Content="Cut the ink off at the cell's edge"
+                IsCheckedChanged="OnClipChanged"
+                ToolTip.Tip="A cell on a shared sheet cannot grow without overlapping its neighbour, so ink past it is either cut off or redrawn inside it." />
+    </Grid>
+
+    <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" Opacity="0.85" />
+
+    <UniformGrid x:Name="ButtonRow" Rows="1" ColumnSpacing="8" HorizontalAlignment="Right">
+      <Button x:Name="CloseButton" Classes="tertiary" Content="Close" Click="OnClose" IsCancel="True"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+              MinWidth="{StaticResource SizeDialogButton}" />
+      <Button x:Name="WriteButton" Classes="primary" Content="Write back" Click="OnWrite" IsDefault="True"
+              IsEnabled="False"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+              MinWidth="{StaticResource SizeDialogButton}" />
+    </UniformGrid>
+  </StackPanel>
+</Window>
