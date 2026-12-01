@@ -838,8 +838,9 @@ Not built. Listed so the gap is visible rather than implied.
 
 **Interop**
 - PSD export ([opening a PSD](10-saving-and-recovery.md#opening-a-photoshop-file) already works)
-- Opening a Krita (`.kra`) file directly, its animation included. Today, save
-  a `.psd` from Krita and open that: the layers come across, as one frame
+- Krita's animated opacity and transform, as layer keys ([opening a Krita
+  file](10-saving-and-recovery.md#opening-a-krita-file) already works, and
+  refuses these by name for now)
 
 **The application**
 - This manual, in the app

@@ -880,7 +880,7 @@ it is re-rendered rather than recorded. What is missing is only presentation.
     first run: every fixture omitted the trailing image data section, which
     `psd_tools` rejects as corrupt, so the reader had been green against files no
     other application would open.
-- [ ] Open a Krita file, animation included `evidence: KraReader, KraDocumentImport, KraReadTests, KraImportTests, KraHostileInputTests, AKritaKeyframeHeldForSixFramesIsOneDrawingInSixCels, EveryLayerKindLightboxCannotDrawIsRefusedByName`
+- [x] Open a Krita file, animation included `evidence: KraReader, KraDocumentImport, KraReadTests, KraImportTests, KraHostileInputTests, AKritaKeyframeHeldForSixFramesIsOneDrawingInSixCels, EveryLayerKindLightboxCannotDrawIsRefusedByName`
   - **Why, when PSD import already exists.** A still painting already comes
     across: Krita saves a `.psd`, and what a `.kra` adds over that for a single
     image is one menu less. What it adds for animation is everything — PSD has
@@ -895,19 +895,23 @@ it is re-rendered rather than recorded. What is missing is only presentation.
     against files Krita actually writes, the way the PSD fixtures were
     cross-checked against `psd_tools`, not taken from this paragraph.
   - **How it maps.** A layer becomes a layer, a keyframe's pixels a baseline
-    exactly as a PSD layer's are, and a keyframe held until the next one the
-    *same* `Frame` in each of those cels — a hold, as `HeldDrawings` defines it,
-    not a copy per cel. The refusal is the PSD one, by name and all at once:
+    exactly as a PSD layer's are, and a keyframe held until the next one a
+    drawing in its cel and empty cels after it — the exposure sheet's hold, not
+    a copy per cel. A cloned frame (one drawing at two places) is the same
+    `Frame` in both cels. The refusal is the PSD one, by name and all at once:
     filter, fill, vector, clone and file layers, transform and colorize masks,
     and anything else Lightbox has no model for.
   - **Not decided, and to be asked before building rather than guessed**:
     what happens to Krita's animated layer properties (opacity and transform
     keyframes) — refused, or dropped with a warning — and whether Krita's audio
     track comes across as the scratch track.
+  - **Built 2026-12-01** (Q305, Q306). The format was read off the owner's own files and checked against the one they asked for, *The Penitent*: composited with each tile at its own coordinate plus its keyframe's offset — the layer element's `x`/`y` ignored for an animated layer — frame 0 matches Krita's own `mergedimage.png` to a mean of 0.002 levels, and both other readings miss by whole drawings. That file stays out of this public repository (Q306); a test runs on it where `LIGHTBOX_KRA_SAMPLE` points at it, and fixtures written in code cover the same cases on CI. Every test in the reader's suite was checked by breaking the reader the way it guards against. Drawings decode in parallel on a worker: the Penitent opens in 2.4 s with the window live.
   - **Cost: L.** Roughly the PSD importer again — the reader and its hostile-input
     suite are most of it (a zip of attacker-shaped XML and an LZF decoder are
     two places a length can lie) — plus the timing mapping, which PSD never
     needed. The sensitivity review is a new importer's review in full.
+- [ ] Krita's animated opacity and transform arrive as layer keys `evidence: KritaOpacityKeysBecomeLayerKeys, KritaTransformKeysBecomeLayerKeys`
+  - The importer above refuses them by name today. It was built off `main` while the layer keys (the item under *Layers and compositing*) were still in review, and Q305 answer 4 is that these map onto them. No file the owner has uses them, which is why the importer did not wait. Cost: S once the keys have merged — Krita's opacity channel is 0–255 per keyframe with its own interpolation, and its transform channels sit on a transform mask, which becomes the layer's motion instead of being baked.
 - [x] Tablet optimization `evidence: PressureTests, PressureVmTests, PenDiagnostic`
 - [x] Export an image sequence with a range, a step, a format and each held drawing once (Q220) `evidence: ImageSequenceExporter, ImageSequenceSettings, ImageSequenceDialogViewModel, ImageSequenceWindow, ImageSequenceExportTests, ImageSequenceDialogTests, TheDefaultsWriteByteForByteWhatExportPngsAlwaysWrote, UniqueFramesWritesAHeldDrawingOnceAndCountsFromOne, UniqueIsJudgedOnThePictureNotOnOneLayersHolds, TimelineNumbersKeepsEachFilesFrameNumberAndLeavesTheGaps, TransparentPaperLeavesThePaperOutAndTheDrawingIn, APrefixCannotNameAnotherFolderOrAnIllegalFile, ExportingASequenceIsARegisteredCommand`
   - *Export PNGs…* was a folder picker and nothing else: every frame, PNG, the document's size. It is now **Export image sequence…** with a window — format, quality, size, a frame range (typed, or taken from an animation tag), every Nth frame, the file name, padding and first number, and the paper left out or filled in. Untouched, it writes byte for byte what it wrote before, and a test compares the two.
