@@ -126,15 +126,21 @@ public sealed class MotionPanelViewModel : ObservableObject
         ? "Typing a value keys it here; a ticked box is a key on this frame. While opacity is keyed, the Layers slider keys it too."
         : "Nothing on this layer moves yet. Type a value to key it on this frame.";
 
-    public double PivotX
+    /// <summary>
+    /// The pivot, or blank until placed (adversary, on review): a field showing
+    /// 0 for "not placed" would place it on the corner the first time the
+    /// control echoed its own value back.
+    /// </summary>
+    public double? PivotX
     {
-        get => Layer?.Motion?.PivotX ?? 0;
+        get => Layer?.Motion?.PivotX;
         set => SetPivot(value, null);
     }
 
-    public double PivotY
+    /// <inheritdoc cref="PivotX"/>
+    public double? PivotY
     {
-        get => Layer?.Motion?.PivotY ?? 0;
+        get => Layer?.Motion?.PivotY;
         set => SetPivot(null, value);
     }
 
@@ -206,16 +212,18 @@ public sealed class MotionPanelViewModel : ObservableObject
 
     private void SetPivot(double? x, double? y)
     {
-        if (Layer is not { } layer) return;
-        var placed = Layer.Motion is { PivotX: not null, PivotY: not null };
-        if (placed && (x is null || x == PivotX) && (y is null || y == PivotY)) return;
+        if (Layer is not { } layer || (x is null && y is null)) return;
+        if (x is { } vx && !double.IsFinite(vx) || y is { } vy && !double.IsFinite(vy)) return;
+        if ((x is null || x == PivotX) && (y is null || y == PivotY)) return;
+        var frame = Frame;
         _vm.EditLayerMotion(layer, "Move pivot", l =>
         {
-            var m = l.Motion ??= new LayerMotion();
-            // Placing one coordinate places the pivot: the other keeps what
-            // it showed, so nothing jumps.
-            m.PivotX = x ?? m.PivotX ?? 0;
-            m.PivotY = y ?? m.PivotY ?? 0;
+            // Placing one coordinate places the pivot: the other starts where
+            // a first turn would have put it, on the drawing's middle.
+            _vm.SeedPivot(l, LayerChannel.Rotation, frame);
+            var m = l.Motion!;
+            if (x is { } px) m.PivotX = LayerMotionOps.BoundPivot(px);
+            if (y is { } py) m.PivotY = LayerMotionOps.BoundPivot(py);
         });
     }
 

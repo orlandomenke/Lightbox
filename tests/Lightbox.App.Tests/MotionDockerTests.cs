@@ -135,6 +135,7 @@ public class MotionDockerTests : BrushStateIsolated
         var motion = vm.PaintLayer().Motion!;
         Assert.Equal(120, motion.PivotX!.Value);
         Assert.Equal(80, motion.PivotY!.Value);
+        Assert.Equal(120, vm.LayerMotionPanel.PivotX);
         Assert.Empty(LayerMotionOps.KeyedFrames(vm.PaintLayer()));
     }
 
@@ -264,5 +265,32 @@ public class MotionDockerTests : BrushStateIsolated
 
         Assert.Equal(Easing.Linear, LayerMotionOps.EaseAt(vm.PaintLayer(), LayerChannel.Opacity, 0));
         Assert.Equal(Easing.EaseInOut, LayerMotionOps.EaseAt(vm.PaintLayer(), LayerChannel.Y, 0));
+    }
+
+    [AvaloniaFact]
+    public void AnUnplacedPivotReadsBlankAndAnEchoOfBlankPlacesNothing()
+    {
+        var vm = Vm();
+
+        Assert.Null(vm.LayerMotionPanel.PivotX);
+        vm.LayerMotionPanel.PivotX = vm.LayerMotionPanel.PivotX; // what a control's echo does
+
+        Assert.Null(vm.PaintLayer().Motion);
+    }
+
+    [AvaloniaFact]
+    public void TypingOneCoordinateStartsTheOtherOnTheDrawing()
+    {
+        var vm = Vm();
+        vm.SmoothStrokes = false;
+        vm.BeginStroke(400, 260, 1);
+        vm.MoveStroke(560, 260, 1);
+        vm.EndStroke();
+
+        vm.LayerMotionPanel.PivotX = 10;
+
+        var motion = vm.PaintLayer().Motion!;
+        Assert.Equal(10, motion.PivotX);
+        Assert.InRange(motion.PivotY!.Value, 250, 270);
     }
 }

@@ -58,11 +58,18 @@ public static class DocJson
     /// the file writes a held drawing once per cel, and the reader has to make
     /// it one drawing again (B467, Q260).
     /// </remarks>
+    /// <summary>
+    /// What every read ends in: holds joined back into one drawing (B467,
+    /// Q260), and layer motion bounded (Q305) — a file can carry 1e400, which
+    /// reads as Infinity and would make the next save throw.
+    /// </summary>
+    private static Doc Loaded(Doc doc) => LayerMotionOps.Sanitize(HeldDrawings.Relink(doc));
+
     public static Doc Deserialize(string json)
     {
         try
         {
-            return HeldDrawings.Relink(
+            return Loaded(
                 JsonSerializer.Deserialize<Doc>(json, Options)
                 ?? throw new JsonException("Document deserialized to null."));
         }
@@ -254,7 +261,7 @@ public static class DocJson
             using var capped = new InflationCap(gzip, limit, file.Length);
             try
             {
-                return HeldDrawings.Relink(JsonSerializer.Deserialize<Doc>(capped, Options)
+                return Loaded(JsonSerializer.Deserialize<Doc>(capped, Options)
                     ?? throw new JsonException("Document deserialized to null."));
             }
             catch (JsonException e)
@@ -348,7 +355,7 @@ public static class DocJson
     public static byte[] ToSnapshot(Doc doc) => JsonSerializer.SerializeToUtf8Bytes(Stamped(doc), Compact);
 
     /// <summary>Rebuild a document from <see cref="ToSnapshot"/>'s bytes.</summary>
-    public static Doc FromSnapshot(byte[] bytes) => HeldDrawings.Relink(
+    public static Doc FromSnapshot(byte[] bytes) => Loaded(
         JsonSerializer.Deserialize<Doc>(bytes, Compact)
         ?? throw new JsonException("Document snapshot deserialized to null."));
 

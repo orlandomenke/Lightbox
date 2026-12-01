@@ -218,6 +218,30 @@ public static class LayerMotionOps
     public static double BoundPivot(double? value) =>
         value is { } v && double.IsFinite(v) ? Math.Clamp(v, -MaxPlace, MaxPlace) : 0;
 
+    /// <summary>
+    /// Bound every number in every layer's motion as a document is read
+    /// (adversary, on review): base values, key values and the pivot. Render
+    /// bounding alone is not enough — a save writes the raw fields, so a value
+    /// a file brought in must be made writable before anything can save it.
+    /// </summary>
+    public static Doc Sanitize(Doc doc)
+    {
+        foreach (var layer in doc.Scene.Layers)
+        {
+            if (layer.Motion is not { } m) continue;
+            foreach (var channel in Enum.GetValues<LayerChannel>())
+            {
+                if (Get(m, channel) is not { } param) continue;
+                param.Value = Bound(channel, param.Value);
+                if (param.Keys is { } keys)
+                    foreach (var key in keys) key.Value = Bound(channel, key.Value);
+            }
+            if (m.PivotX is { } px) m.PivotX = BoundPivot(px);
+            if (m.PivotY is { } py) m.PivotY = BoundPivot(py);
+        }
+        return doc;
+    }
+
     /// <summary>The layer's opacity on a frame: its keys when it has some, else its own.</summary>
     public static double OpacityAt(Layer layer, int frame) =>
         layer.Motion?.Opacity is { IsAnimated: true } keyed
@@ -268,7 +292,7 @@ public static class LayerMotionOps
     {
         value = Bound(channel, value);
         var motion = layer.Motion ??= new LayerMotion();
-        var param = Get(motion, channel) ?? new EffectParam(Rest(layer, channel));
+        var param = Get(motion, channel) ?? new EffectParam(Bound(channel, Rest(layer, channel)));
         Set(motion, channel, param);
         param.Keys ??= [];
         param.Keys.RemoveAll(k => k.Frame == frame);

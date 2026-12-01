@@ -294,4 +294,25 @@ public class LayerMotionTests
         Assert.Equal(LayerMotionOps.MinScale, at.ScaleX);
         Assert.All(at.Matrix, v => Assert.True(double.IsFinite(v)));
     }
+
+    [Theory]
+    [InlineData("\"pivotX\": 1e400")]
+    [InlineData("\"x\": { \"value\": 1e400 }")]
+    [InlineData("\"x\": { \"value\": 0, \"keys\": [ { \"frame\": 3, \"value\": 1e400 } ] }")]
+    [InlineData("\"opacity\": { \"value\": -1e400, \"keys\": [ { \"frame\": 0, \"value\": 1e400 } ] }")]
+    public void AFileCarryingInfinityInItsMotionOpensAndSavesAgain(string field)
+    {
+        // The adversary's find: bounding at render does not reach the raw
+        // fields a save writes.
+        var doc = DocumentFactory.CreateDoc(200, 100, 12);
+        var json = DocJson.Serialize(doc);
+        var layerId = doc.Scene.Layers[^1].Id;
+        var anchor = $"\"id\": \"{layerId}\",";
+        var crafted = json.Replace(anchor, anchor + " \"motion\": { " + field + " },");
+
+        var loaded = DocJson.Deserialize(crafted);
+
+        var resaved = DocJson.Serialize(loaded);
+        Assert.Contains("\"motion\"", resaved);
+    }
 }
