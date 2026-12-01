@@ -39,9 +39,9 @@ public sealed partial class IpcDocumentApi
         _ => null,
     };
 
-    private static Easing? EaseOf(string? name) => name?.Trim().ToLowerInvariant() switch
+    private static Easing? EaseOf(string? name, LayerChannel channel) => name?.Trim().ToLowerInvariant() switch
     {
-        null or "" => Easing.EaseInOut,
+        null or "" => LayerMotionOps.DefaultEase(channel),
         "linear" => Easing.Linear,
         "easein" or "ease_in" or "ease-in" => Easing.EaseIn,
         "easeout" or "ease_out" or "ease-out" => Easing.EaseOut,
@@ -65,6 +65,14 @@ public sealed partial class IpcDocumentApi
         _ => ease.ToString().ToLowerInvariant(),
     };
 
+    /// <summary>
+    /// Why the view model refused the edit, in its own words — hidden, locked,
+    /// or in a locked folder — so the agent learns what to change rather than
+    /// that something did not happen (G12 review).
+    /// </summary>
+    private string Refusal(Layer layer) =>
+        string.IsNullOrWhiteSpace(Vm.AiStatus) ? $"Layer \"{layer.Name}\" cannot be edited." : Vm.AiStatus;
+
     private IpcProtocol.Response SetLayerKey(IpcProtocol.Request request)
     {
         var p = Payload<LayerKeyRef>(request);
@@ -72,18 +80,26 @@ public sealed partial class IpcDocumentApi
         if (p.FrameIndex < 0) return IpcProtocol.Response.Fail("frameIndex must be 0 or greater.");
         if (ChannelOf(p.Channel) is not { } channel)
             return IpcProtocol.Response.Fail($"Unknown channel \"{p.Channel}\" — use {ChannelNames}.");
-        if (EaseOf(p.Ease) is not { } ease)
+        if (EaseOf(p.Ease, channel) is not { } ease)
             return IpcProtocol.Response.Fail(
                 $"Unknown ease \"{p.Ease}\" — use linear, easeIn, easeOut, easeInOut or hold.");
         if (!double.IsFinite(p.Value)) return IpcProtocol.Response.Fail("value must be a finite number.");
-        if (channel is LayerChannel.ScaleX or LayerChannel.ScaleY && Math.Abs(p.Value) < 1e-9)
+        if (channel is LayerChannel.ScaleX or LayerChannel.ScaleY
+            && (Math.Abs(p.Value) < LayerMotionOps.MinScale || Math.Abs(p.Value) > LayerMotionOps.MaxScale))
             return IpcProtocol.Response.Fail(
-                "A scale of 0 flattens the layer to nothing. Scale is a factor: 1 is at rest, 0.5 is half size.");
+                $"scale must be between {LayerMotionOps.MinScale} and {LayerMotionOps.MaxScale} in size (negative mirrors). "
+                + "Scale is a factor: 1 is at rest, 0.5 is half size.");
+        if (channel is LayerChannel.X or LayerChannel.Y or LayerChannel.Rotation && Math.Abs(p.Value) > LayerMotionOps.MaxPlace)
+            return IpcProtocol.Response.Fail($"{NameOf(channel)} must be within plus or minus {LayerMotionOps.MaxPlace:0}.");
 
         var frame = p.FrameIndex;
-        if (!Vm.EditLayerMotion(layer, "Key layer (agent)",
-                l => LayerMotionOps.SetKey(l, channel, frame, p.Value, ease)))
-            return IpcProtocol.Response.Fail($"Layer \"{layer.Name}\" cannot be edited.");
+        if (!Vm.EditLayerMotion(layer, "Key layer (agent)", l =>
+            {
+                // The pivot starts on the drawing for an agent as for the docker.
+                Vm.SeedPivot(l, channel, frame);
+                LayerMotionOps.SetKey(l, channel, frame, p.Value, ease);
+            }))
+            return IpcProtocol.Response.Fail(Refusal(layer));
 
         return IpcProtocol.Response.Success(new
         {
@@ -110,13 +126,15 @@ public sealed partial class IpcDocumentApi
         var present = channels.Where(c => LayerMotionOps.HasKey(layer, c, frame)).ToList();
         if (present.Count == 0)
             return IpcProtocol.Response.Fail(
-                $"Layer \"{layer.Name}\" has no {(p.Channel is null ? "" : NameOf(channels[0]) + " ")}key on frame {frame}.");
+                p.Channel is null
+                    ? $"Layer \"{layer.Name}\" has no opacity or transform key on frame {frame}."
+                    : $"Layer \"{layer.Name}\" has no {NameOf(channels[0])} key on frame {frame}.");
 
         if (!Vm.EditLayerMotion(layer, "Clear layer keys (agent)", l =>
             {
                 foreach (var c in present) LayerMotionOps.ClearKey(l, c, frame);
             }))
-            return IpcProtocol.Response.Fail($"Layer \"{layer.Name}\" cannot be edited.");
+            return IpcProtocol.Response.Fail(Refusal(layer));
 
         return IpcProtocol.Response.Success(new
         {
@@ -130,14 +148,16 @@ public sealed partial class IpcDocumentApi
     {
         var p = Payload<LayerPivotRef>(request);
         var layer = ResolveLayer(p.LayerId);
-        if (!double.IsFinite(p.X) || !double.IsFinite(p.Y)) return IpcProtocol.Response.Fail("x and y must be finite numbers.");
+        if (!double.IsFinite(p.X) || !double.IsFinite(p.Y)
+            || Math.Abs(p.X) > LayerMotionOps.MaxPlace || Math.Abs(p.Y) > LayerMotionOps.MaxPlace)
+            return IpcProtocol.Response.Fail($"x and y must be finite and within plus or minus {LayerMotionOps.MaxPlace:0} canvas pixels.");
         if (!Vm.EditLayerMotion(layer, "Move pivot (agent)", l =>
             {
                 var m = l.Motion ??= new LayerMotion();
                 m.PivotX = p.X;
                 m.PivotY = p.Y;
             }))
-            return IpcProtocol.Response.Fail($"Layer \"{layer.Name}\" cannot be edited.");
+            return IpcProtocol.Response.Fail(Refusal(layer));
         return IpcProtocol.Response.Success(new { LayerId = layer.Id, PivotX = p.X, PivotY = p.Y });
     }
 
@@ -145,7 +165,8 @@ public sealed partial class IpcDocumentApi
     {
         var p = request.Payload is null ? new LayerKeyRef() : Payload<LayerKeyRef>(request);
         var layer = ResolveLayer(p.LayerId);
-        var at = LayerMotionOps.At(layer, Math.Max(0, p.FrameIndex));
+        if (p.FrameIndex < 0) return IpcProtocol.Response.Fail("frameIndex must be 0 or greater.");
+        var at = LayerMotionOps.At(layer, p.FrameIndex);
         var channels = new Dictionary<string, object>();
         if (layer.Motion is { } m)
         {
@@ -163,12 +184,14 @@ public sealed partial class IpcDocumentApi
         {
             LayerId = layer.Id,
             Keyed = layer.Motion is { IsKeyed: true },
-            PivotX = layer.Motion?.PivotX ?? 0,
-            PivotY = layer.Motion?.PivotY ?? 0,
+            // Null until placed; the first rotation or scale key places it
+            // on the drawing's centre.
+            PivotX = layer.Motion?.PivotX,
+            PivotY = layer.Motion?.PivotY,
             Channels = channels,
             At = new
             {
-                Frame = Math.Max(0, p.FrameIndex),
+                Frame = p.FrameIndex,
                 at.Opacity,
                 at.X,
                 at.Y,

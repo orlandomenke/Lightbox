@@ -161,7 +161,9 @@ public sealed class TimelineRuler : Control
     // for are recognisably the same thing.
     private static readonly IBrush CameraKeyBrush = new SolidColorBrush(TrackView.CameraColour);
     private static readonly IBrush PoseKeyBrush = new SolidColorBrush(Color.Parse("#7EC8E3"));
-    private static readonly IBrush LayerKeyBrush = new SolidColorBrush(Color.Parse("#C9A2E8"));
+    // A layer's own keys (Q305): the palette's magenta, the hue the reference
+    // gives a layer's key dots (ui-critic) — read with the chrome below.
+    private IBrush LayerKeyBrush = Brushes.Transparent;
 
     /// <summary>How wide a mark is, and how far in from the cell's edge it sits.</summary>
     private const double MarkSize = 3;
@@ -203,6 +205,7 @@ public sealed class TimelineRuler : Control
         VirtualNumberBrush = Faded(0x60);
         HandleGhostBrush = Faded(0xB0);
         TickBrush = new SolidColorBrush(ThemeColour.Hairline(this, 0x30));
+        LayerKeyBrush = new SolidColorBrush(ThemeColour.Of(this, "AccentMagentaBrush", Color.Parse("#D946FF")));
     }
     private static readonly IBrush LoopBarBrush = new SolidColorBrush(Color.Parse("#3d6b3f"));
 

@@ -62,3 +62,23 @@ animated):
    like any other, able to hold the canvas gizmo's controls later. *Cost:*
    docking registration, layout defaults and a menu entry on this branch,
    where the Scene section would have needed none.
+
+## Found on review, and what was done (2026-12-01)
+
+- **The pivot started on the canvas corner** (art-director, a veto). It is now
+  null until placed, and the first turn or scale key places it on the middle
+  of the drawing on that frame — from the docker and over MCP alike, inside
+  the same undo step. A pivot placed at 0,0 on purpose stays there.
+- **Two finite keys could tween to infinity, and a save then threw**
+  (sensitivity-guardian, blocking). Every channel is bounded where it is
+  evaluated and where it is stored, MCP refuses values past the bounds, and
+  the pen refuses a scale under 0.001.
+- **An older build opens a keyed file without complaint** (sensitivity W2,
+  noted, not changed): Q230 carries the motion block through, but the older
+  build draws the layer unmoved and paints in page space on it, so marks made
+  there land elsewhere when the newer build reopens it. Consistent with Q230
+  and Q234; a version bump would refuse such files in older builds instead,
+  and is the owner's call if it matters.
+- **Opacity eases linear by default**, everything else in-out; the ease names
+  are the timeline's words; the MCP ops are `set_layer_motion_key` and
+  `clear_layer_motion_key`, so they cannot be mistaken for `set_key`.

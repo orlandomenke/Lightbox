@@ -67,11 +67,17 @@ public sealed class LayerMotion
     /// <inheritdoc cref="ScaleX"/>
     public EffectParam? ScaleY { get; set; }
 
-    /// <summary>The point the layer turns and scales about, in document pixels.</summary>
-    public double PivotX { get; set; }
+    /// <summary>
+    /// The point the layer turns and scales about, in document pixels — or null
+    /// until it is placed. Null is not the corner: the first turn or scale key
+    /// seeds it on the drawing (<see cref="LayerMotionOps.NeedsPivot"/>), so a
+    /// layer turns in place rather than about the top-left of the canvas
+    /// (art-director, on review). A pivot placed at 0,0 on purpose stays there.
+    /// </summary>
+    public double? PivotX { get; set; }
 
     /// <inheritdoc cref="PivotX"/>
-    public double PivotY { get; set; }
+    public double? PivotY { get; set; }
 
     /// <summary>Whether any channel holds a key. Derived; never serialized.</summary>
     [JsonIgnore]
@@ -105,10 +111,13 @@ public sealed record LayerPlacement(
     /// The affine map as six numbers, row-major:
     /// <c>x' = m[0]x + m[1]y + m[2]</c>, <c>y' = m[3]x + m[4]y + m[5]</c>.
     /// </summary>
+    private double[]? _matrix;
+
     [JsonIgnore]
-    public double[] Matrix
+    public double[] Matrix => _matrix ??= Compose();
+
+    private double[] Compose()
     {
-        get
         {
             var rad = RotationDeg * Math.PI / 180.0;
             var cos = Math.Cos(rad);
@@ -169,26 +178,66 @@ public sealed record LayerPlacement(
 /// <summary>Reading and keying a layer's <see cref="LayerMotion"/>.</summary>
 public static class LayerMotionOps
 {
+    /// <summary>The largest offset or pivot coordinate, in canvas pixels, and the largest turn, in degrees.</summary>
+    public const double MaxPlace = 1e7;
+
+    /// <summary>The smallest scale magnitude: below it a stroke of a few pixels becomes millions on the layer.</summary>
+    public const double MinScale = 1e-3;
+
+    /// <summary>The largest scale magnitude.</summary>
+    public const double MaxScale = 1e3;
+
+    /// <summary>
+    /// A channel's value made safe to draw and to save (sensitivity S2, on
+    /// review): two finite keys can still tween to infinity or NaN, and a
+    /// non-finite number in the record makes the next save throw. Anything
+    /// non-finite is the channel at rest; the rest is clamped to the bounds.
+    /// A scale keeps its sign (negative mirrors) and is never flatter than
+    /// <see cref="MinScale"/>, except an exact 0, which a file may carry and
+    /// which draws nothing.
+    /// </summary>
+    public static double Bound(LayerChannel channel, double value)
+    {
+        if (!double.IsFinite(value)) return channel switch
+        {
+            LayerChannel.ScaleX or LayerChannel.ScaleY => 1,
+            LayerChannel.Opacity => 1,
+            _ => 0,
+        };
+        return channel switch
+        {
+            LayerChannel.Opacity => Math.Clamp(value, 0, 1),
+            LayerChannel.ScaleX or LayerChannel.ScaleY => value == 0
+                ? 0
+                : Math.CopySign(Math.Clamp(Math.Abs(value), MinScale, MaxScale), value),
+            _ => Math.Clamp(value, -MaxPlace, MaxPlace),
+        };
+    }
+
+    /// <summary>A pivot coordinate made safe: non-finite is the corner, the rest clamped.</summary>
+    public static double BoundPivot(double? value) =>
+        value is { } v && double.IsFinite(v) ? Math.Clamp(v, -MaxPlace, MaxPlace) : 0;
+
     /// <summary>The layer's opacity on a frame: its keys when it has some, else its own.</summary>
     public static double OpacityAt(Layer layer, int frame) =>
         layer.Motion?.Opacity is { IsAnimated: true } keyed
-            ? Math.Clamp(keyed.At(frame), 0, 1)
+            ? Bound(LayerChannel.Opacity, keyed.At(frame))
             : layer.Opacity;
 
-    /// <summary>Every channel evaluated on a frame. At rest for a layer nobody keyed.</summary>
+    /// <summary>Every channel evaluated on a frame, bounded. At rest for a layer nobody keyed.</summary>
     public static LayerPlacement At(Layer layer, int frame)
     {
         var m = layer.Motion;
         if (m is null) return new LayerPlacement(layer.Opacity, 0, 0, 0, 1, 1, 0, 0);
         return new LayerPlacement(
             OpacityAt(layer, frame),
-            m.X?.At(frame) ?? 0,
-            m.Y?.At(frame) ?? 0,
-            m.Rotation?.At(frame) ?? 0,
-            m.ScaleX?.At(frame) ?? 1,
-            m.ScaleY?.At(frame) ?? 1,
-            m.PivotX,
-            m.PivotY);
+            Bound(LayerChannel.X, m.X?.At(frame) ?? 0),
+            Bound(LayerChannel.Y, m.Y?.At(frame) ?? 0),
+            Bound(LayerChannel.Rotation, m.Rotation?.At(frame) ?? 0),
+            Bound(LayerChannel.ScaleX, m.ScaleX?.At(frame) ?? 1),
+            Bound(LayerChannel.ScaleY, m.ScaleY?.At(frame) ?? 1),
+            BoundPivot(m.PivotX),
+            BoundPivot(m.PivotY));
     }
 
     /// <summary>Whether the layer is drawn anywhere other than where it was drawn, on this frame.</summary>
@@ -196,11 +245,28 @@ public static class LayerMotionOps
         layer.Motion is { } m && (m.X ?? m.Y ?? m.Rotation ?? m.ScaleX ?? m.ScaleY) is not null
         && At(layer, frame).MovesPixels;
 
+    /// <summary>
+    /// Whether keying <paramref name="channel"/> must first place the pivot: a
+    /// turn or a scale on a layer whose pivot was never placed. The caller
+    /// seeds it from the drawing, because only the caller can see the drawing.
+    /// </summary>
+    public static bool NeedsPivot(Layer layer, LayerChannel channel) =>
+        channel is LayerChannel.Rotation or LayerChannel.ScaleX or LayerChannel.ScaleY
+        && (layer.Motion?.PivotX is null || layer.Motion.PivotY is null);
+
+    /// <summary>
+    /// The ease a new key takes when none is given: linear for opacity, whose
+    /// fade reads cleaner without slow-in, and ease in-out for a move, turn or
+    /// scale, as Krita's default curve does (art-director, on review).
+    /// </summary>
+    public static Easing DefaultEase(LayerChannel channel) =>
+        channel == LayerChannel.Opacity ? Easing.Linear : Easing.EaseInOut;
+
     /// <summary>Set a key, replacing any on that channel at that frame.</summary>
     public static void SetKey(Layer layer, LayerChannel channel, int frame, double value,
         Easing ease = Easing.EaseInOut)
     {
-        if (channel == LayerChannel.Opacity) value = Math.Clamp(value, 0, 1);
+        value = Bound(channel, value);
         var motion = layer.Motion ??= new LayerMotion();
         var param = Get(motion, channel) ?? new EffectParam(Rest(layer, channel));
         Set(motion, channel, param);
@@ -224,7 +290,7 @@ public static class LayerMotionOps
 
         if (keys.Count == 0)
         {
-            if (channel == LayerChannel.Opacity) layer.Opacity = Math.Clamp(removed[^1].Value, 0, 1);
+            if (channel == LayerChannel.Opacity) layer.Opacity = Bound(LayerChannel.Opacity, removed[^1].Value);
             Set(motion, channel, null);
         }
 
@@ -323,7 +389,7 @@ public static class LayerMotionOps
 
     static void Tidy(Layer layer)
     {
-        if (layer.Motion is { } m && !m.IsKeyed && m.PivotX == 0 && m.PivotY == 0 && m.Unknown is null
+        if (layer.Motion is { } m && !m.IsKeyed && m.PivotX is null && m.PivotY is null && m.Unknown is null
             && m.Opacity is null && m.X is null && m.Y is null && m.Rotation is null
             && m.ScaleX is null && m.ScaleY is null)
             layer.Motion = null;

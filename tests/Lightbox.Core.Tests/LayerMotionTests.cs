@@ -211,7 +211,7 @@ public class LayerMotionTests
 
         var reloaded = DocJson.Deserialize(DocJson.Serialize(doc)).Scene.Layers[^1];
 
-        Assert.Equal(50, reloaded.Motion!.PivotX);
+        Assert.Equal(50, reloaded.Motion!.PivotX!.Value);
         Assert.Equal(0.6, LayerMotionOps.OpacityAt(reloaded, 4), 6);
         Assert.Equal(1.25, LayerMotionOps.At(reloaded, 6).ScaleX, 6);
         Assert.Equal(Easing.Hold, reloaded.Motion.ScaleX!.Keys![0].Ease);
@@ -247,5 +247,51 @@ public class LayerMotionTests
         };
 
         Assert.Equal(50, LayerMotionOps.At(layer, 5).X, 6);
+    }
+
+    // ---- hostile values (sensitivity S2, on review) -----------------------------
+
+    [Fact]
+    public void TwoFiniteKeysThatTweenToInfinityReadAsRestAndTheDocumentStillSaves()
+    {
+        var doc = DocumentFactory.CreateDoc(200, 100, 12);
+        var layer = doc.Scene.Layers[^1];
+        layer.Motion = new LayerMotion
+        {
+            X = new EffectParam { Keys = [new() { Frame = 0, Value = 1e308, Ease = Easing.Linear }, new() { Frame = 10, Value = -1e308, Ease = Easing.Linear }] },
+            Y = new EffectParam { Keys = [new() { Frame = 0, Value = 1e308, Ease = Easing.Hold }, new() { Frame = 10, Value = -1e308 }] },
+        };
+
+        var at = LayerMotionOps.At(layer, 5);
+        Assert.True(double.IsFinite(at.X) && double.IsFinite(at.Y));
+
+        // What Key here does with what it reads: store it. It must still save.
+        LayerMotionOps.SetKey(layer, LayerChannel.X, 5, at.X);
+        LayerMotionOps.SetKey(layer, LayerChannel.Y, 5, double.NaN);
+        var json = DocJson.Serialize(doc);
+        Assert.Contains("\"motion\"", json);
+    }
+
+    [Fact]
+    public void ACraftedFileWithOutOfRangeMotionOpensDrawsBoundedAndSaves()
+    {
+        // 1e400 parses as Infinity under the default options: a file can
+        // carry what no key could make.
+        var doc = DocumentFactory.CreateDoc(200, 100, 12);
+        var json = DocJson.Serialize(doc);
+        var layerId = doc.Scene.Layers[^1].Id;
+        var anchor = $"\"id\": \"{layerId}\",";
+        Assert.Contains(anchor, json);
+        var crafted = json.Replace(anchor, anchor
+            + " \"motion\": { \"pivotX\": 1e400, "
+            + "\"scaleX\": { \"value\": 1, \"keys\": [ { \"frame\": 0, \"value\": 1e-30 } ] }, "
+            + "\"rotation\": { \"value\": 0, \"keys\": [ { \"frame\": 0, \"value\": 1e400 } ] } },");
+
+        var loaded = DocJson.Deserialize(crafted);
+        var at = LayerMotionOps.At(loaded.Scene.Layers[^1], 0);
+
+        Assert.True(double.IsFinite(at.PivotX) && double.IsFinite(at.RotationDeg));
+        Assert.Equal(LayerMotionOps.MinScale, at.ScaleX);
+        Assert.All(at.Matrix, v => Assert.True(double.IsFinite(v)));
     }
 }

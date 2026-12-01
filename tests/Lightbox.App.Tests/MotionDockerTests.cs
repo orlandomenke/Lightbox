@@ -119,7 +119,7 @@ public class MotionDockerTests : BrushStateIsolated
         vm.CurrentFrameIndex = 1;
         Row(vm, LayerChannel.Rotation).Value = 15;
 
-        Row(vm, LayerChannel.Rotation).Ease = Easing.Hold;
+        Row(vm, LayerChannel.Rotation).Ease = EaseOption.Of(Easing.Hold);
 
         Assert.Equal(Easing.Hold, LayerMotionOps.EaseAt(vm.PaintLayer(), LayerChannel.Rotation, 1));
     }
@@ -133,8 +133,8 @@ public class MotionDockerTests : BrushStateIsolated
         vm.LayerMotionPanel.PivotY = 80;
 
         var motion = vm.PaintLayer().Motion!;
-        Assert.Equal(120, motion.PivotX);
-        Assert.Equal(80, motion.PivotY);
+        Assert.Equal(120, motion.PivotX!.Value);
+        Assert.Equal(80, motion.PivotY!.Value);
         Assert.Empty(LayerMotionOps.KeyedFrames(vm.PaintLayer()));
     }
 
@@ -153,7 +153,10 @@ public class MotionDockerTests : BrushStateIsolated
         Assert.False(LayerMotionOps.MovesPixels(layer, 4)); // keyed at rest, nothing moved
 
         vm.ClearLayerMotionHereCommand.Execute(null);
-        Assert.Null(vm.PaintLayer().Motion);
+        // The keys go; the pivot the first turn key placed stays, as a placed
+        // pivot does.
+        Assert.Empty(LayerMotionOps.KeyedFrames(vm.PaintLayer()));
+        Assert.False(vm.PaintLayer().Motion?.IsKeyed ?? false);
     }
 
     [AvaloniaFact]
@@ -193,5 +196,73 @@ public class MotionDockerTests : BrushStateIsolated
         vm.NotifyLayerMotion();
 
         Assert.Equal(new[] { 2, 7 }, vm.LayerMotionKeyedFrames);
+    }
+
+    // ---- the pivot starts on the drawing (art-director, on review) -----------------
+
+    [AvaloniaFact]
+    public void TheFirstTurnSeedsThePivotAtTheDrawingsCentreSoItTurnsInPlace()
+    {
+        var vm = Vm();
+        vm.SmoothStrokes = false;
+        vm.BeginStroke(400, 260, 1);
+        vm.MoveStroke(560, 260, 1);
+        vm.EndStroke();
+
+        Row(vm, LayerChannel.Rotation).Value = 90;
+
+        var motion = vm.PaintLayer().Motion!;
+        Assert.InRange(motion.PivotX!.Value, 470, 490);
+        Assert.InRange(motion.PivotY!.Value, 250, 270);
+        // Turned in place: the line's middle is still where it was drawn.
+        var (x, y) = LayerMotionOps.At(vm.PaintLayer(), 0).Map(480, 260);
+        Assert.InRange(x, 470, 490);
+        Assert.InRange(y, 250, 270);
+
+        vm.UndoCommand.Execute(null);
+        Assert.Null(vm.PaintLayer().Motion); // the seeding was part of the one step
+    }
+
+    [AvaloniaFact]
+    public void AnEmptyLayerTurnsAboutTheCanvasCentre()
+    {
+        var vm = Vm();
+        Row(vm, LayerChannel.ScaleX).Value = 50;
+
+        var motion = vm.PaintLayer().Motion!;
+        Assert.Equal(vm.Doc.Scene.Left + vm.Doc.Scene.Width / 2.0, motion.PivotX);
+        Assert.Equal(vm.Doc.Scene.Top + vm.Doc.Scene.Height / 2.0, motion.PivotY);
+    }
+
+    [AvaloniaFact]
+    public void APivotPlacedOnTheCornerOnPurposeIsKept()
+    {
+        var vm = Vm();
+        vm.LayerMotionPanel.PivotX = 0;
+        vm.LayerMotionPanel.PivotY = 0;
+
+        Row(vm, LayerChannel.Rotation).Value = 45;
+
+        Assert.Equal(0, vm.PaintLayer().Motion!.PivotX);
+        Assert.Equal(0, vm.PaintLayer().Motion!.PivotY);
+    }
+
+    [AvaloniaFact]
+    public void AMoveAloneSeedsNoPivot()
+    {
+        var vm = Vm();
+        Row(vm, LayerChannel.X).Value = 12;
+        Assert.Null(vm.PaintLayer().Motion!.PivotX);
+    }
+
+    [AvaloniaFact]
+    public void OpacityKeysEaseLinearlyByDefaultAndMovesEaseInOut()
+    {
+        var vm = Vm();
+        Row(vm, LayerChannel.Opacity).Value = 50;
+        Row(vm, LayerChannel.Y).Value = 5;
+
+        Assert.Equal(Easing.Linear, LayerMotionOps.EaseAt(vm.PaintLayer(), LayerChannel.Opacity, 0));
+        Assert.Equal(Easing.EaseInOut, LayerMotionOps.EaseAt(vm.PaintLayer(), LayerChannel.Y, 0));
     }
 }

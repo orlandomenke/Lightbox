@@ -41,7 +41,10 @@ public partial class MainViewModel
         if (Scene.Layers.Count == 0 || ActiveLayer.Motion is null) return true;
         var placement = LayerMotionOps.At(ActiveLayer, CurrentFrameIndex);
         if (!placement.MovesPixels) return true;
-        if (!placement.TryInverse(0, 0, out _, out _))
+        // Flat, or so small a short stroke would be millions of pixels on the
+        // layer: the dab walk is linear in arc length (sensitivity, on review).
+        if (!placement.TryInverse(0, 0, out _, out _)
+            || Math.Abs(placement.ScaleX * placement.ScaleY) < LayerMotionOps.MinScale * LayerMotionOps.MinScale)
         {
             AiStatus = $"“{ActiveLayer.Name}” is scaled flat by its keys on this frame, so there is nothing under the pen to draw on.";
             return false;
@@ -112,7 +115,11 @@ public partial class MainViewModel
     {
         if (dirty is not { } rect || Scene.Layers.Count == 0) return dirty;
         if (LayerMotionRender.Matrix(ActiveLayer, CurrentFrameIndex) is not { } placed) return dirty;
-        return Rendering.ParallaxTransform.CoverPlane(rect, placed);
+        var cover = Rendering.ParallaxTransform.CoverPlane(rect, placed);
+        // A large keyed scale would widen a dab's rect far past the paper;
+        // nothing is drawn there, so the repaint stops at it (leak-hunter).
+        var page = new SkiaSharp.SKRectI(Scene.Left, Scene.Top, Scene.Left + Scene.Width, Scene.Top + Scene.Height);
+        return cover.IntersectsWith(page) ? SkiaSharp.SKRectI.Intersect(cover, page) : rect;
     }
 
     // ---- the Motion docker (Q305 answers 7 and 8) ----------------------------------
@@ -120,7 +127,21 @@ public partial class MainViewModel
     private MotionPanelViewModel? _layerMotionPanel;
 
     /// <summary>The Motion docker's view model, made when first asked for.</summary>
-    public MotionPanelViewModel LayerMotionPanel => _layerMotionPanel ??= new MotionPanelViewModel(this);
+    public MotionPanelViewModel LayerMotionPanel
+    {
+        get
+        {
+            if (_layerMotionPanel is not null) return _layerMotionPanel;
+            _layerMotionPanel = new MotionPanelViewModel(this);
+            // Shut, it is not refreshed on frame changes; opening it catches up.
+            Workspace.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(WorkspaceViewModel.MotionDockerVisible) && Workspace.MotionDockerVisible)
+                    NotifyLayerMotion();
+            };
+            return _layerMotionPanel;
+        }
+    }
 
     [RelayCommand]
     private void ToggleMotionDocker() =>
@@ -154,6 +175,24 @@ public partial class MainViewModel
         return true;
     }
 
+    /// <summary>
+    /// Place a never-placed pivot before the first turn or scale key, on the
+    /// centre of what the layer shows at that frame, or the canvas centre when
+    /// it shows nothing. Called inside the keying edit, so it is part of the
+    /// same undo step, and computed once and stored — never re-derived at render.
+    /// </summary>
+    internal void SeedPivot(Layer layer, LayerChannel channel, int frame)
+    {
+        if (!LayerMotionOps.NeedsPivot(layer, channel)) return;
+        var page = new SkiaSharp.SKRect(Scene.Left, Scene.Top, Scene.Left + Scene.Width, Scene.Top + Scene.Height);
+        var drawing = Lightbox.Core.Timeline.ExposureSheet.ExposedFrame(layer, frame);
+        var box = drawing is null ? null : VisibleDrawingBounds.Of([drawing], null, page);
+        var centre = box is { IsEmpty: false } b ? (b.MidX, b.MidY) : (page.MidX, page.MidY);
+        var m = layer.Motion ??= new LayerMotion();
+        m.PivotX ??= centre.Item1;
+        m.PivotY ??= centre.Item2;
+    }
+
     /// <summary>Key every channel of the active layer at the playhead, at the values it shows there.</summary>
     [RelayCommand]
     private void KeyLayerMotionHere()
@@ -163,7 +202,8 @@ public partial class MainViewModel
         EditLayerMotion(ActiveLayer, "Key layer", layer =>
         {
             var at = LayerMotionOps.At(layer, frame);
-            LayerMotionOps.SetKey(layer, LayerChannel.Opacity, frame, at.Opacity);
+            SeedPivot(layer, LayerChannel.Rotation, frame);
+            LayerMotionOps.SetKey(layer, LayerChannel.Opacity, frame, at.Opacity, LayerMotionOps.DefaultEase(LayerChannel.Opacity));
             LayerMotionOps.SetKey(layer, LayerChannel.X, frame, at.X);
             LayerMotionOps.SetKey(layer, LayerChannel.Y, frame, at.Y);
             LayerMotionOps.SetKey(layer, LayerChannel.Rotation, frame, at.RotationDeg);
@@ -211,7 +251,7 @@ public partial class MainViewModel
     {
         if (ActiveLayer.Motion?.Opacity is not { IsAnimated: true }) return false;
         LayerMotionOps.SetKey(ActiveLayer, LayerChannel.Opacity, CurrentFrameIndex, fraction,
-            LayerMotionOps.EaseAt(ActiveLayer, LayerChannel.Opacity, CurrentFrameIndex) ?? Core.Inbetween.Easing.EaseInOut);
+            LayerMotionOps.EaseAt(ActiveLayer, LayerChannel.Opacity, CurrentFrameIndex) ?? LayerMotionOps.DefaultEase(LayerChannel.Opacity));
         _layerMotionPanel?.Refresh();
         OnPropertyChanged(nameof(LayerMotionKeyedFrames));
         return true;

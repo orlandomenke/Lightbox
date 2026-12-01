@@ -4,6 +4,21 @@ using Lightbox.Core.Inbetween;
 
 namespace Lightbox.App.ViewModels;
 
+/// <summary>An ease as the panel names it — the timeline ladder's words, not the enum's.</summary>
+public sealed record EaseOption(Easing Ease, string Label)
+{
+    public static IReadOnlyList<EaseOption> All { get; } =
+    [
+        new(Easing.Linear, "Linear"),
+        new(Easing.EaseIn, "Ease in"),
+        new(Easing.EaseOut, "Ease out"),
+        new(Easing.EaseInOut, "Ease in-out"),
+        new(Easing.Hold, "Hold"),
+    ];
+
+    public static EaseOption Of(Easing ease) => All.First(o => o.Ease == ease);
+}
+
 /// <summary>
 /// One keyable channel of the active layer in the Motion docker: its value at
 /// the playhead, whether a key sits there, and that key's ease.
@@ -48,14 +63,17 @@ public sealed class MotionChannelRow(MotionPanelViewModel panel, LayerChannel ch
         set => panel.SetKeyedHere(channel, value);
     }
 
-    /// <summary>The ease of the key here, out to the next one — or Linear when there is none to say.</summary>
-    public Easing Ease
+    /// <summary>The ease of the key here, out to the next one — or nothing when there is no key here.</summary>
+    public EaseOption? Ease
     {
-        get => panel.EaseHere(channel) ?? Easing.EaseInOut;
-        set => panel.SetEaseHere(channel, value);
+        get => panel.EaseHere(channel) is { } ease ? EaseOption.Of(ease) : null;
+        set
+        {
+            if (value is not null) panel.SetEaseHere(channel, value.Ease);
+        }
     }
 
-    public static IReadOnlyList<Easing> Eases { get; } = Enum.GetValues<Easing>();
+    public static IReadOnlyList<EaseOption> Eases => EaseOption.All;
 
     internal void Refresh()
     {
@@ -105,7 +123,7 @@ public sealed class MotionPanelViewModel : ObservableObject
     public bool IsKeyed => Layer?.Motion is { IsKeyed: true };
 
     public string Hint => IsKeyed
-        ? "Typing a value keys it here. The dot marks a key on this frame."
+        ? "Typing a value keys it here; a ticked box is a key on this frame. While opacity is keyed, the Layers slider keys it too."
         : "Nothing on this layer moves yet. Type a value to key it on this frame.";
 
     public double PivotX
@@ -160,8 +178,13 @@ public sealed class MotionPanelViewModel : ObservableObject
     {
         if (Layer is not { } layer || !double.IsFinite(shown)) return;
         var value = Stored(channel, shown);
-        var ease = LayerMotionOps.EaseAt(layer, channel, Frame) ?? Easing.EaseInOut;
-        _vm.EditLayerMotion(layer, $"Key {Label(channel)}", l => LayerMotionOps.SetKey(l, channel, Frame, value, ease));
+        var ease = LayerMotionOps.EaseAt(layer, channel, Frame) ?? LayerMotionOps.DefaultEase(channel);
+        var frame = Frame;
+        _vm.EditLayerMotion(layer, $"Key {Label(channel)}", l =>
+        {
+            _vm.SeedPivot(l, channel, frame);
+            LayerMotionOps.SetKey(l, channel, frame, value, ease);
+        });
     }
 
     internal void SetKeyedHere(LayerChannel channel, bool keyed)
@@ -184,12 +207,15 @@ public sealed class MotionPanelViewModel : ObservableObject
     private void SetPivot(double? x, double? y)
     {
         if (Layer is not { } layer) return;
-        if ((x is null || x == PivotX) && (y is null || y == PivotY)) return;
+        var placed = Layer.Motion is { PivotX: not null, PivotY: not null };
+        if (placed && (x is null || x == PivotX) && (y is null || y == PivotY)) return;
         _vm.EditLayerMotion(layer, "Move pivot", l =>
         {
             var m = l.Motion ??= new LayerMotion();
-            if (x is { } px) m.PivotX = px;
-            if (y is { } py) m.PivotY = py;
+            // Placing one coordinate places the pivot: the other keeps what
+            // it showed, so nothing jumps.
+            m.PivotX = x ?? m.PivotX ?? 0;
+            m.PivotY = y ?? m.PivotY ?? 0;
         });
     }
 

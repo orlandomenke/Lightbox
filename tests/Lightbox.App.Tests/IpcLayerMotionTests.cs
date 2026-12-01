@@ -33,7 +33,7 @@ public class IpcLayerMotionTests
     {
         var (vm, api) = Api();
 
-        var resp = api.Handle(Req("set_layer_key", new { frameIndex = 4, channel = "x", value = 30, ease = "linear" }));
+        var resp = api.Handle(Req("set_layer_motion_key", new { frameIndex = 4, channel = "x", value = 30, ease = "linear" }));
 
         Assert.True(resp.Ok, resp.Error);
         var layer = vm.PaintLayer();
@@ -50,8 +50,8 @@ public class IpcLayerMotionTests
     {
         var (vm, api) = Api();
 
-        var channel = api.Handle(Req("set_layer_key", new { frameIndex = 0, channel = "skew", value = 1 }));
-        var ease = api.Handle(Req("set_layer_key", new { frameIndex = 0, channel = "y", value = 1, ease = "bounce" }));
+        var channel = api.Handle(Req("set_layer_motion_key", new { frameIndex = 0, channel = "skew", value = 1 }));
+        var ease = api.Handle(Req("set_layer_motion_key", new { frameIndex = 0, channel = "y", value = 1, ease = "bounce" }));
 
         Assert.False(channel.Ok);
         Assert.Contains("skew", channel.Error);
@@ -67,8 +67,8 @@ public class IpcLayerMotionTests
         // agent that asks for it has almost certainly mistaken scale for a delta.
         var (vm, api) = Api();
 
-        Assert.False(api.Handle(Req("set_layer_key", new { frameIndex = -1, channel = "x", value = 1 })).Ok);
-        var flat = api.Handle(Req("set_layer_key", new { frameIndex = 0, channel = "scaleX", value = 0 }));
+        Assert.False(api.Handle(Req("set_layer_motion_key", new { frameIndex = -1, channel = "x", value = 1 })).Ok);
+        var flat = api.Handle(Req("set_layer_motion_key", new { frameIndex = 0, channel = "scaleX", value = 0 }));
         Assert.False(flat.Ok);
         Assert.Contains("scale", flat.Error);
         Assert.Null(vm.PaintLayer().Motion);
@@ -78,10 +78,10 @@ public class IpcLayerMotionTests
     public void ClearLayerKeySaysWhenThereWasNothingToClear()
     {
         var (vm, api) = Api();
-        Assert.True(api.Handle(Req("set_layer_key", new { frameIndex = 2, channel = "opacity", value = 0.5 })).Ok);
+        Assert.True(api.Handle(Req("set_layer_motion_key", new { frameIndex = 2, channel = "opacity", value = 0.5 })).Ok);
 
-        var miss = api.Handle(Req("clear_layer_key", new { frameIndex = 3 }));
-        var hit = api.Handle(Req("clear_layer_key", new { frameIndex = 2 }));
+        var miss = api.Handle(Req("clear_layer_motion_key", new { frameIndex = 3 }));
+        var hit = api.Handle(Req("clear_layer_motion_key", new { frameIndex = 2 }));
 
         Assert.False(miss.Ok);
         Assert.True(hit.Ok, hit.Error);
@@ -94,8 +94,8 @@ public class IpcLayerMotionTests
     {
         var (_, api) = Api();
         api.Handle(Req("set_layer_pivot", new { x = 64, y = 32 }));
-        api.Handle(Req("set_layer_key", new { frameIndex = 0, channel = "rotation", value = 0 }));
-        api.Handle(Req("set_layer_key", new { frameIndex = 6, channel = "rotation", value = 90, ease = "hold" }));
+        api.Handle(Req("set_layer_motion_key", new { frameIndex = 0, channel = "rotation", value = 0 }));
+        api.Handle(Req("set_layer_motion_key", new { frameIndex = 6, channel = "rotation", value = 90, ease = "hold" }));
 
         var resp = api.Handle(Req("get_layer_motion", new { frameIndex = 3 }));
 
@@ -117,5 +117,62 @@ public class IpcLayerMotionTests
 
         Assert.True(resp.Ok, resp.Error);
         Assert.False(resp.Payload!.Value.GetProperty("keyed").GetBoolean());
+    }
+
+    [AvaloniaFact]
+    public void AnAgentsFirstTurnSeedsThePivotAsTheDockersDoes()
+    {
+        var (vm, api) = Api();
+
+        Assert.True(api.Handle(Req("set_layer_motion_key", new { frameIndex = 0, channel = "rotation", value = 30 })).Ok);
+
+        Assert.NotNull(vm.PaintLayer().Motion!.PivotX);
+    }
+
+    [AvaloniaFact]
+    public void AHiddenLayerIsRefusedWithTheReasonNotJustThatItFailed()
+    {
+        var (vm, api) = Api();
+        vm.PaintLayer().Visible = false;
+
+        var resp = api.Handle(Req("set_layer_motion_key", new { frameIndex = 0, channel = "x", value = 5 }));
+
+        Assert.False(resp.Ok);
+        Assert.Contains("hidden", resp.Error);
+    }
+
+    [AvaloniaFact]
+    public void GetSceneMarksAKeyedLayerAndSaysNothingOfAnUnkeyedOne()
+    {
+        var (_, api) = Api();
+        var before = api.Handle(Req("get_scene")).Payload!.Value.GetRawText();
+        Assert.DoesNotContain("hasMotion", before);
+
+        api.Handle(Req("set_layer_motion_key", new { frameIndex = 0, channel = "y", value = 3 }));
+
+        Assert.Contains("\"hasMotion\":true", api.Handle(Req("get_scene")).Payload!.Value.GetRawText());
+    }
+
+    [AvaloniaFact]
+    public void AnOpacityOutsideTheRangeIsClampedAndTheReplySaysWhatWasStored()
+    {
+        var (_, api) = Api();
+
+        var resp = api.Handle(Req("set_layer_motion_key", new { frameIndex = 0, channel = "opacity", value = 1.7 }));
+
+        Assert.True(resp.Ok, resp.Error);
+        Assert.Equal(1, resp.Payload!.Value.GetProperty("value").GetDouble());
+        Assert.Equal("linear", resp.Payload!.Value.GetProperty("ease").GetString());
+    }
+
+    [AvaloniaFact]
+    public void ValuesBeyondTheBoundsAreRefusedSoNoTweenCanOverflow()
+    {
+        var (vm, api) = Api();
+
+        Assert.False(api.Handle(Req("set_layer_motion_key", new { frameIndex = 0, channel = "x", value = 1e308 })).Ok);
+        Assert.False(api.Handle(Req("set_layer_pivot", new { x = 1e300, y = 0 })).Ok);
+        Assert.False(api.Handle(Req("set_layer_motion_key", new { frameIndex = 0, channel = "scaleX", value = 1e-6 })).Ok);
+        Assert.Null(vm.PaintLayer().Motion);
     }
 }

@@ -728,10 +728,17 @@ public static class SceneRenderer
                 // Placed by its layer's keys (Q305), the mask no longer covers
                 // the whole pass, and a carve drawn directly only reaches where
                 // its bitmap lands — the strip the move uncovered would keep
-                // its pixels. Grouped, the carve is the whole layer.
-                canvas.SaveLayer(carve);
-                DrawLayer(canvas, shape.Mask, null);
-                canvas.Restore();
+                // its pixels. That strip is cleared first, under a clip, which
+                // needs no offscreen (leak-hunter: a group here was a
+                // clip-sized layer per placed shape per publish).
+                if (!shape.Inverted)
+                {
+                    canvas.Save();
+                    canvas.ClipRect(new SKRect(0, 0, shape.Mask.Width, shape.Mask.Height), SKClipOperation.Difference);
+                    canvas.Clear(SKColors.Transparent);
+                    canvas.Restore();
+                }
+                DrawLayer(canvas, shape.Mask, carve);
                 return;
             }
             // A mask being painted: the committed coverage and the dabs in

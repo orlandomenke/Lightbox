@@ -254,16 +254,21 @@ the playhead, a row per channel:
 | **X**, **Y** | An offset in canvas pixels. |
 | **Rotation°** | A turn about the pivot, clockwise. |
 | **Scale X %**, **Scale Y %** | Size about the pivot; 100 is at rest. |
-| **Pivot** | The point the layer turns and scales about. One per layer — it is not keyed. |
+| **Pivot** | The point the layer turns and scales about. One per layer — it is not keyed. It starts on the middle of the drawing the first time you key a turn or a scale (the middle of the canvas if that frame is empty), so the layer turns in place. On a frame where the layer is turned or scaled, moving the pivot moves the picture — place it before you key. |
 
 **Typing a value keys that channel on this frame**, and only that channel —
 keying the position pins nothing about the fade. The box at the start of a
 row says whether a key sits here: tick it to key the value shown, untick it
 to take the key off. The ease box belongs to the key on this frame and says
 how it eases into the next one: linear, ease in, ease out, ease in-out or
-hold. Before the first key and after the last, a channel holds its value.
+hold. Opacity starts linear and the others ease in-out. Before the first key
+and after the last, a channel holds its value. The ease is the outgoing
+key's, so a move through three keys that all ease in-out slows to a stop on
+the middle one — make the middle key linear to carry through it. Rotation is
+a number, not a direction: 350° to 10° turns back 340°, so key 370° to go the
+short way, and 0° to 720° turns twice.
 
-The timeline ruler marks the active layer's keyed frames with a lilac dot,
+The timeline ruler marks the active layer's keyed frames with a magenta dot,
 beside the camera's orange and the pose's blue. **Key layer here** and
 **Clear layer keys here** are in **Configure ▸ Shortcuts** under Timeline,
 unbound until you give them a key.

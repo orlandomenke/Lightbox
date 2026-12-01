@@ -144,8 +144,8 @@ public static class ImageResize
             // non-uniform rescale.
             if (layer.Motion is { } motion)
             {
-                motion.PivotX *= sx;
-                motion.PivotY *= sy;
+                if (motion.PivotX is { } px) motion.PivotX = LayerMotionOps.BoundPivot(px * sx);
+                if (motion.PivotY is { } py) motion.PivotY = LayerMotionOps.BoundPivot(py * sy);
                 ScaleParam(motion.X, sx);
                 ScaleParam(motion.Y, sy);
             }
@@ -379,9 +379,11 @@ public static class ImageResize
     private static void ScaleParam(Effects.EffectParam? param, double s)
     {
         if (param is null) return;
-        param.Value *= s;
+        // Bounded as it is scaled, so a resize cannot push a key past what a
+        // save can write (sensitivity S2).
+        param.Value = LayerMotionOps.Bound(LayerChannel.X, param.Value * s);
         if (param.Keys is { } keys)
-            foreach (var key in keys) key.Value *= s;
+            foreach (var key in keys) key.Value = LayerMotionOps.Bound(LayerChannel.X, key.Value * s);
     }
 
     private static void ScaleFrame(
