@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.Input;
 using Lightbox.Core.Documents;
 using Lightbox.Raster;
 
@@ -112,5 +113,105 @@ public partial class MainViewModel
         if (dirty is not { } rect || Scene.Layers.Count == 0) return dirty;
         if (LayerMotionRender.Matrix(ActiveLayer, CurrentFrameIndex) is not { } placed) return dirty;
         return Rendering.ParallaxTransform.CoverPlane(rect, placed);
+    }
+
+    // ---- the Motion docker (Q305 answers 7 and 8) ----------------------------------
+
+    private MotionPanelViewModel? _layerMotionPanel;
+
+    /// <summary>The Motion docker's view model, made when first asked for.</summary>
+    public MotionPanelViewModel LayerMotionPanel => _layerMotionPanel ??= new MotionPanelViewModel(this);
+
+    [RelayCommand]
+    private void ToggleMotionDocker() =>
+        Workspace.MotionDockerVisible = !Workspace.MotionDockerVisible;
+
+    /// <summary>The layer the Motion docker shows, or null on a document with none.</summary>
+    internal Layer? MotionLayer => Scene.Layers.Count == 0 ? null : ActiveLayer;
+
+    private bool ActiveLayerHasMotion => Scene.Layers.Count > 0 && ActiveLayer.Motion is not null;
+
+    /// <summary>The active layer's keyed frames, for the ruler's third mark.</summary>
+    public IReadOnlySet<int> LayerMotionKeyedFrames =>
+        Scene.Layers.Count == 0 ? new SortedSet<int>() : new SortedSet<int>(LayerMotionOps.KeyedFrames(ActiveLayer));
+
+    /// <summary>
+    /// One edit to a layer's keys, as one undo step. The drawings are not
+    /// touched — only where and how strongly they are drawn — so no frame's
+    /// content is invalidated; the pass specs carry the new placement.
+    /// </summary>
+    internal void EditLayerMotion(Layer layer, string label, Action<Layer> edit)
+    {
+        if (!CanEdit(layer, "key it")) return;
+        var id = layer.Id;
+        _editor.Perform(doc =>
+        {
+            if (doc.Scene.Layers.Find(l => l.Id == id) is { } target) edit(target);
+        }, label: label, frameContentUnchanged: true);
+        NotifyLayerMotion();
+        PublishSnapshot();
+    }
+
+    /// <summary>Key every channel of the active layer at the playhead, at the values it shows there.</summary>
+    [RelayCommand]
+    private void KeyLayerMotionHere()
+    {
+        if (Scene.Layers.Count == 0) return;
+        var frame = CurrentFrameIndex;
+        EditLayerMotion(ActiveLayer, "Key layer", layer =>
+        {
+            var at = LayerMotionOps.At(layer, frame);
+            LayerMotionOps.SetKey(layer, LayerChannel.Opacity, frame, at.Opacity);
+            LayerMotionOps.SetKey(layer, LayerChannel.X, frame, at.X);
+            LayerMotionOps.SetKey(layer, LayerChannel.Y, frame, at.Y);
+            LayerMotionOps.SetKey(layer, LayerChannel.Rotation, frame, at.RotationDeg);
+            LayerMotionOps.SetKey(layer, LayerChannel.ScaleX, frame, at.ScaleX);
+            LayerMotionOps.SetKey(layer, LayerChannel.ScaleY, frame, at.ScaleY);
+        });
+        AiStatus = $"Keyed “{ActiveLayer.Name}” on frame {frame + 1}.";
+    }
+
+    /// <summary>Remove every key of the active layer at the playhead.</summary>
+    [RelayCommand]
+    private void ClearLayerMotionHere()
+    {
+        if (Scene.Layers.Count == 0) return;
+        var frame = CurrentFrameIndex;
+        if (!LayerMotionOps.KeyedFrames(ActiveLayer).Contains(frame))
+        {
+            AiStatus = $"“{ActiveLayer.Name}” has no key on frame {frame + 1}.";
+            return;
+        }
+        EditLayerMotion(ActiveLayer, "Clear layer keys", layer =>
+        {
+            foreach (var channel in Enum.GetValues<LayerChannel>()) LayerMotionOps.ClearKey(layer, channel, frame);
+        });
+    }
+
+    /// <summary>
+    /// Re-read the Motion docker and the ruler's marks. Called from the
+    /// document-changed funnel, the playhead and the layer switch, so neither
+    /// holds anything that could go stale.
+    /// </summary>
+    internal void NotifyLayerMotion()
+    {
+        _layerMotionPanel?.Refresh();
+        OnPropertyChanged(nameof(LayerMotionKeyedFrames));
+        OnPropertyChanged(nameof(ActiveLayerOpacity));
+    }
+
+    /// <summary>
+    /// The Layers docker's opacity slider on a layer whose opacity is keyed:
+    /// the value is keyed at the playhead, live and without an undo step per
+    /// tick, exactly as the slider sets an unkeyed layer's opacity.
+    /// </summary>
+    private bool SlideKeyedOpacity(double fraction)
+    {
+        if (ActiveLayer.Motion?.Opacity is not { IsAnimated: true }) return false;
+        LayerMotionOps.SetKey(ActiveLayer, LayerChannel.Opacity, CurrentFrameIndex, fraction,
+            LayerMotionOps.EaseAt(ActiveLayer, LayerChannel.Opacity, CurrentFrameIndex) ?? Core.Inbetween.Easing.EaseInOut);
+        _layerMotionPanel?.Refresh();
+        OnPropertyChanged(nameof(LayerMotionKeyedFrames));
+        return true;
     }
 }

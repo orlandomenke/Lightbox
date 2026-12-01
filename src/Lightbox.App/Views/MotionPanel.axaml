@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Lightbox.App.ViewModels"
+             x:Class="Lightbox.App.Views.MotionPanel"
+             x:DataType="vm:MotionPanelViewModel">
+  <!--
+    The Motion docker (Q305): the active layer's opacity and transform at the
+    playhead. A field is the keying gesture - typing a value keys that one
+    channel on this frame - and the box beside it says whether a key is here,
+    and takes it off. The ease belongs to the key, so it is only offered where
+    there is one.
+  -->
+  <DockPanel Margin="{StaticResource ItemPadding}">
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" FontWeight="SemiBold"
+               TextTrimming="CharacterEllipsis" Margin="{StaticResource RowGap}" />
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Hint}" TextWrapping="Wrap"
+               FontSize="{StaticResource TypeHint}" Foreground="{DynamicResource TextSecondaryBrush}"
+               Margin="{StaticResource LineGap}" />
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="{StaticResource Space2}">
+        <ItemsControl ItemsSource="{Binding Channels}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:MotionChannelRow">
+              <Grid ColumnDefinitions="Auto,Auto,*,*" MinHeight="{StaticResource SizeRow}">
+                <CheckBox Grid.Column="0" IsChecked="{Binding IsKeyedHere}" VerticalAlignment="Center"
+                          ToolTip.Tip="A key on this frame. Tick to key the value shown; untick to remove the key." />
+                <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
+                           Width="{StaticResource SizeDockerLabel}" />
+                <NumericUpDown Grid.Column="2" Value="{Binding Value}" Increment="{Binding Increment}"
+                               FormatString="0.##" FontSize="{StaticResource TypeDense}"
+                               VerticalAlignment="Center" Margin="{StaticResource GapBefore}" />
+                <ComboBox Grid.Column="3" ItemsSource="{Binding Eases}" SelectedItem="{Binding Ease}"
+                          IsEnabled="{Binding IsKeyedHere}" FontSize="{StaticResource TypeDense}"
+                          VerticalAlignment="Center" HorizontalAlignment="Stretch"
+                          Margin="{StaticResource GapBefore}"
+                          ToolTip.Tip="How this key eases into the next one" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid ColumnDefinitions="Auto,*,*" MinHeight="{StaticResource SizeRow}" Margin="{StaticResource LineGap}"
+              ToolTip.Tip="The point the layer turns and scales about, in canvas pixels. Not keyed.">
+          <TextBlock Grid.Column="0" Text="Pivot" VerticalAlignment="Center"
+                     Width="{StaticResource SizeDockerLabel}" />
+          <NumericUpDown Grid.Column="1" Value="{Binding PivotX}" FormatString="0.##" Increment="1"
+                         FontSize="{StaticResource TypeDense}" VerticalAlignment="Center"
+                         Margin="{StaticResource GapBefore}" />
+          <NumericUpDown Grid.Column="2" Value="{Binding PivotY}" FormatString="0.##" Increment="1"
+                         FontSize="{StaticResource TypeDense}" VerticalAlignment="Center"
+                         Margin="{StaticResource GapBefore}" />
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

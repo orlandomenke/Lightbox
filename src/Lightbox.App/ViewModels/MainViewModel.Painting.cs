@@ -508,6 +508,7 @@ public partial class MainViewModel
         // "Carry on from where I stopped" stops being true on another layer.
         _lastStrokeEnd = null;
         PruneStrokeSelection();   // and neither is a line picked on the old one
+        NotifyLayerMotion();      // the Motion docker and the ruler follow the active layer (Q305)
         foreach (var row in LayerRows) row.IsActive = row.SceneIndex == value;
         // Pinned only never hides the layer being drawn on (Q227), so which
         // rows the sheet shows depends on which layer that is.

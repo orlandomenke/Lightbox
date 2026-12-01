@@ -523,6 +523,11 @@ public sealed class ShortcutMap
             new("docker.editMask", "Paint the active layer's mask", "Dockers", null),
             new("docker.effects", "Show or hide the Effects panel", "Dockers", null),
             new("docker.gameClips", "Show or hide the Game clips panel", "Dockers", null),
+            new("docker.motion", "Show or hide the Motion panel", "Dockers", null),
+            // Q305: unbound by default, like Krita's own keyframe keys — an
+            // artist who keys layers binds them where their hand already is.
+            new("motion.keyHere", "Key the active layer's opacity and transform at the playhead", "Timeline", null),
+            new("motion.clearHere", "Clear the active layer's opacity and transform keys at the playhead", "Timeline", null),
 
             // Context twins: the same key does area-appropriate things.
             // General, not canvas-scoped. Scoped, it did nothing over any docker —

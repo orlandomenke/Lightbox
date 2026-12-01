@@ -1462,12 +1462,13 @@ public partial class MainViewModel
     /// </summary>
     public double ActiveLayerOpacity
     {
-        get => Math.Round(ActiveLayer.Opacity * 100);
+        get => Math.Round(LayerMotionRender.Opacity(ActiveLayer, CurrentFrameIndex) * 100);
         set
         {
             var clamped = Math.Clamp(value / 100.0, 0, 1);
-            if (Math.Abs(ActiveLayer.Opacity - clamped) < 0.0005) return;
-            ActiveLayer.Opacity = clamped;
+            if (Math.Abs(LayerMotionRender.Opacity(ActiveLayer, CurrentFrameIndex) - clamped) < 0.0005) return;
+            // Q305: a keyed opacity is keyed here instead of set.
+            if (!SlideKeyedOpacity(clamped)) ActiveLayer.Opacity = clamped;
             MarkDocumentEdited();
             OnPropertyChanged();
             PublishSnapshot();

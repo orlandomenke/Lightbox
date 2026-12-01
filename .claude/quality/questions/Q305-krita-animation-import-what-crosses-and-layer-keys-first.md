@@ -56,3 +56,9 @@ animated):
 7. **Fields and the timeline first, a canvas gizmo on a later branch.** Keys
    are set from the layer's opacity and from X/Y/rotation/scale fields, shown as
    ticks on the layer's row, undoable, in `ShortcutMap`, and reachable over MCP.
+8. **A Motion docker of its own** (asked 2026-11-30) — *against* the
+   recommendation, which was a section in the Scene panel. The owner chose
+   the cleanest home over the cheapest: a docker registered in the workspace
+   like any other, able to hold the canvas gizmo's controls later. *Cost:*
+   docking registration, layout defaults and a menu entry on this branch,
+   where the Scene section would have needed none.
