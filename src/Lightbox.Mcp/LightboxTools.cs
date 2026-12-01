@@ -491,6 +491,63 @@ public static class LightboxTools
         return ImageBlock(result);
     }
 
+    // ---- the Unity link (docs/DESIGN-unity-link.md) ---------------------------------
+
+    [McpServerTool(Name = "list_game_clips"), Description(
+        "List the sprite animation clips of the Unity game linked to this project: each clip's path " +
+        "inside the game (pass it to open_game_clip exactly as given), name, folder, length in frames, " +
+        "frame rate, and the other clips that show some of the same sprites. The artist links the game " +
+        "in the Game clips docker; no tool can choose a folder, and with no link this says so.")]
+    public static Task<string> ListGameClips(CancellationToken ct) =>
+        Text("list_game_clips", null, ct);
+
+    [McpServerTool(Name = "open_game_clip"), Description(
+        "Open one clip of the linked Unity game in a new document to redraw, and make it the one being " +
+        "worked on (nothing else is closed). Each sprite the clip shows becomes a drawing on the Drawing " +
+        "layer at its exposure, on a canvas lined up by the sprites' pivots, over the game's picture on a " +
+        "locked Placeholder layer that is never exported. Good work: draw on the Drawing layer (or new " +
+        "layers), on-model with the game's picture, inside each sprite's cell (ink past it blocks the " +
+        "write), feet and pivot where the placeholder has them; a frame left empty keeps the game's " +
+        "picture. A sprite other clips also show changes them too. Only clips list_game_clips returns open.")]
+    public static Task<string> OpenGameClip(
+        [Description("The clip's path inside the game, exactly as list_game_clips gives it, e.g. Assets/Hero/Run.anim")] string clip,
+        CancellationToken ct) =>
+        Text("open_game_clip", new { clip }, ct);
+
+    [McpServerTool(Name = "preview_write_back"), Description(
+        "Needs a clip opened with open_game_clip. Checks what writing the current document back into " +
+        "its Unity game would do, writing nothing. Per sprite: status, frames (0-based timeline indices, " +
+        "as get_frame_strokes takes) and why. ready = would be written; notDrawn = still to draw, keeps " +
+        "the game's picture; skipped = cannot be written exactly and is left alone; blocking the whole " +
+        "write: stale (changed in Unity since it was opened), conflict (one sprite shown on several frames " +
+        "with different drawings), overflow (ink past the cell, sizes in inkPastCell). sharedWith names " +
+        "other clips a ready sprite also changes: tell the artist before they write. The picture has one " +
+        "row per drawn or blocking sprite, blocking rows first, as listed in pictured: the game's cell " +
+        "left, the redraw right, the pivot marked, small cells enlarged by whole pixels; up to 11 rows. " +
+        "Only the artist writes, with File > Write back to game.")]
+    public static async Task<IEnumerable<ContentBlock>> PreviewWriteBack(
+        CancellationToken ct,
+        [Description("Leave false unless the artist asked for cut-off ink: true turns ink past a cell from a blocking problem into silent cropping (reported as inkWillBeCut).")] bool clipOverflow = false)
+    {
+        var result = await PipeBridge.CallAsync("preview_write_back", new { clipOverflow }, ct);
+        var hasImage = result.ValueKind == JsonValueKind.Object
+                       && result.TryGetProperty("pngBase64", out var png) && png.ValueKind == JsonValueKind.String;
+        return hasImage ? [new TextContentBlock { Text = ReportWithoutImage(result) }, ImageBlock(result)]
+                        : [new TextContentBlock { Text = result.GetRawText() }];
+    }
+
+    /// <summary>
+    /// The report as text with the picture taken out: it travels once, as the
+    /// image block. Left in, the base64 would be sent a second time as text —
+    /// where an image costs a few hundred tokens, its base64 costs thousands.
+    /// </summary>
+    internal static string ReportWithoutImage(JsonElement result)
+    {
+        var node = JsonNode.Parse(result.GetRawText())!.AsObject();
+        node.Remove("pngBase64");
+        return node.ToJsonString();
+    }
+
     /// <summary>
     /// Wrap a payload's <c>pngBase64</c> as the image block the client sees.
     /// </summary>

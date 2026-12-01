@@ -63,6 +63,12 @@ public enum GameWriteBackStatus
 /// <param name="Pixels">The new cell, unpremultiplied RGBA rows, when <see cref="Status"/> is Ready.</param>
 /// <param name="Overflow">Pixels of ink past the cell on each side: left, top, right, bottom.</param>
 /// <param name="Current">The cell as the game file holds it now, unpremultiplied RGBA rows, when it could be read.</param>
+/// <param name="Drawn">
+/// What the artist drew for the cell, unpremultiplied RGBA rows, whatever the
+/// status — for pictures only. A blocked cell's preview has to show the redraw
+/// that blocks it; <see cref="Pixels"/> stays the one thing ever written.
+/// </param>
+/// <param name="Pivot">The sprite's pivot, normalised as Unity stores it (y up from the cell's bottom), when known.</param>
 public sealed record GameWriteBackCell(
     string Name,
     long Sprite,
@@ -74,7 +80,9 @@ public sealed record GameWriteBackCell(
     IReadOnlyList<string> SharedWith,
     byte[]? Pixels,
     (int Left, int Top, int Right, int Bottom) Overflow,
-    byte[]? Current = null)
+    byte[]? Current = null,
+    byte[]? Drawn = null,
+    double[]? Pivot = null)
 {
     /// <summary>True for a status that stops the whole write.</summary>
     public bool Blocks => Status is GameWriteBackStatus.Stale or GameWriteBackStatus.Conflict or GameWriteBackStatus.Overflow;
@@ -145,6 +153,26 @@ public sealed class GameWriteBackException(string message, Exception? inner = nu
 /// </summary>
 public static partial class GameLinkWriteBack
 {
+    /// <summary>
+    /// Why <paramref name="root"/> cannot be the project <paramref name="doc"/>'s
+    /// clip came from, or null — asked by the dialog and by preview_write_back
+    /// before any scan.
+    /// </summary>
+    /// <param name="agent">Worded for an agent, which cannot choose the folder, rather than for the dialog, where the artist does.</param>
+    internal static string? FolderProblem(string root, Doc doc, bool agent = false)
+    {
+        var choose = agent ? "The artist links the one" : "Choose the one";
+        if (doc.GameSource is not { } source) return "This document was not opened from a game clip.";
+        var clip = Path.GetFileName(source.Clip);
+        if (root.Length == 0) return $"{(agent ? "The artist links" : "Choose")} the Unity project {clip} was opened from.";
+        if (GameFolder.Problem(root) is { } refused) return refused;   // before any look at the folder (Q303)
+        if (!Directory.Exists(root) || !UnityProjectScanner.LooksLikeUnityProject(root))
+            return $"That folder is not a Unity project. {choose} {clip} was opened from.";
+        if (UnityProjectScanner.Inside(root, source.Clip) is not { } full || !File.Exists(full))
+            return $"That project has no {source.Clip}. {choose} {clip} was opened from.";
+        return null;
+    }
+
     /// <summary>
     /// Works out what a write-back would do, reading the game project and
     /// writing nothing. <paramref name="index"/> must be a scan of the project
