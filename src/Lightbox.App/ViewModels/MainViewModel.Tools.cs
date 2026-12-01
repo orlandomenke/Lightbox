@@ -1199,6 +1199,7 @@ public partial class MainViewModel
 
     public bool BeginTransform(bool gizmo = true, Func<Stroke, bool>? filter = null)
     {
+        if (RefusedOnMovedLayer("Transforming")) return false;
         using var perf = PerfLog.Begin("transform.begin");
         if (!CanEdit(ActiveLayer, "transform it")) return false;
         var frames = CollectTransformFrames();

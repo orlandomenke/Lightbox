@@ -830,6 +830,9 @@ ecovery`. That folder held a run the app had left behind the day before, so the 
 
 ### project
 
+- [ ] **B508** `P2` `project` A non-finite number in a document file loads, then makes every save throw `evidence: ADocumentWithANonFiniteNumberOpensAndSavesAgain`
+  - **Found by the adversary reviewing layer keys (Q305), 2026-12-01, and older than them.** `"opacity": 1e400` on a layer reads as Infinity under the default `System.Text.Json` options, nothing on load rejects it, and the next save throws `ArgumentException` ("infinity cannot be written as valid JSON") — which `SaveCore` does not catch, so Ctrl+S takes the app down and autosave fails the same way. Measured in a probe: layer opacity, and before that branch's fix every number in a layer's motion block.
+  - **Why it is filed rather than fixed on that branch:** the branch fixed it for the motion block it added (`LayerMotionOps.Sanitize`, run on every read); every other double in the schema is the same hole and a different objective. It gets its own branch next, per the fix-rather-than-file rule. The likely shape: read non-finite numbers as a refusal naming the field (`AllowNamedFloatingPointLiterals` is off, so only overflowing literals get in), and have `SaveCore` catch the writer's `ArgumentException` so a save fails with a sentence rather than a crash.
 - [ ] **B295** `P1` `project` `ids --fix` renumbers both entries of a duplicate filed inside this branch's own range, so the duplicate survives at the new number `evidence: _keeping_spots,cmd_selftest`
 
 - [ ] **B446** `P2` `project` A frame checkpoint outlives a change to how the engine renders `evidence: ACheckpointMadeByAnOlderEngineIsNotTrusted, RenderVersion`

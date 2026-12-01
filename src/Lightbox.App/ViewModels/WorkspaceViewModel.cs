@@ -249,6 +249,12 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         set => SetVisible(DockPanelId.GameClips, value);
     }
 
+    public bool MotionDockerVisible
+    {
+        get => _layout.IsVisible(DockPanelId.Motion);
+        set => SetVisible(DockPanelId.Motion, value);
+    }
+
     public bool ChannelsDockerVisible
     {
         get => _layout.IsVisible(DockPanelId.Channels);
@@ -397,6 +403,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         DockPanelId.Scene => nameof(SceneDockerVisible),
         DockPanelId.Effects => nameof(EffectsDockerVisible),
         DockPanelId.GameClips => nameof(GameClipsDockerVisible),
+        DockPanelId.Motion => nameof(MotionDockerVisible),
         _ => nameof(TimelineVisible),
     };
 

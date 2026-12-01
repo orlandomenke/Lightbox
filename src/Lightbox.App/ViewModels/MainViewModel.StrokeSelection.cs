@@ -79,6 +79,7 @@ public partial class MainViewModel
     /// </remarks>
     public bool PickStrokeAt(double x, double y, double tolerance, bool shift = false, bool alt = false)
     {
+        if (RefusedOnMovedLayer("Picking a line")) return false;
         var strokes = PickableStrokes();
         var hit = strokes.Count == 0
             ? null
@@ -117,6 +118,7 @@ public partial class MainViewModel
     /// </summary>
     public int PickStrokesIn(SKRect region, bool add = false)
     {
+        if (RefusedOnMovedLayer("Picking lines")) return 0;
         var strokes = PickableStrokes();
         if (strokes.Count == 0)
         {

@@ -733,6 +733,18 @@ public partial class MainWindow
                 _vm.ToggleGameClipsDockerCommand.Execute(null);
                 e.Handled = true;
                 break;
+            case "docker.motion":
+                _vm.ToggleMotionDockerCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case "motion.keyHere":
+                _vm.KeyLayerMotionHereCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case "motion.clearHere":
+                _vm.ClearLayerMotionHereCommand.Execute(null);
+                e.Handled = true;
+                break;
             case "docker.effects":
                 _vm.ToggleEffectsDockerCommand.Execute(null);
                 break;

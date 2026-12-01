@@ -65,6 +65,10 @@ public sealed partial class IpcDocumentApi(MainViewModel vm)
                 "render_reference_view" => RenderReferenceView(request),
                 "import_character" => ImportCharacter(request),
                 "set_key" => SetKey(request),
+                "set_layer_motion_key" => SetLayerKey(request),
+                "clear_layer_motion_key" => ClearLayerKey(request),
+                "set_layer_pivot" => SetLayerPivot(request),
+                "get_layer_motion" => GetLayerMotion(request),
                 "clean_lines" => CleanLines(request),
                 "render_line_review" => RenderLineReview(request),
                 "fix_lines" => FixLines(request),
@@ -155,6 +159,9 @@ public sealed partial class IpcDocumentApi(MainViewModel vm)
                 // wire reads as an instruction rather than a state.
                 IsAdjustment = l.IsAdjustment,
                 HasEffects = l.HasLiveEffects,
+                // Opacity/transform keys (Q305), absent unless the layer has
+                // some — a document nobody keyed reads as it always did.
+                HasMotion = l.Motion is { IsKeyed: true } ? true : (bool?)null,
                 KeyedFrames = Enumerable.Range(0, s.FrameCount)
                     .Where(i => ExposureSheet.FrameAtExactIndex(l, i) is not null)
                     .ToList(),

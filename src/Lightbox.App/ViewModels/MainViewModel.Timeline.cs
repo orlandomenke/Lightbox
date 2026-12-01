@@ -128,6 +128,11 @@ public partial class MainViewModel
         // publish that follows, and during playback this fires every tick.
         if (PerfLog.On && !IsPlaying) PerfLog.Mark("playhead", value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         _lastStrokeEnd = null;   // and it stops being true on another drawing
+        // The Motion docker and a keyed opacity slider read the playhead (Q305);
+        // a document nobody keyed with the docker shut pays two boolean reads.
+        // The docker's view model exists from window start (it is bound), so
+        // its existence says nothing; whether it is on screen does (leak-hunter).
+        if (!IsPlaying && (ActiveLayerHasMotion || Workspace.MotionDockerVisible)) NotifyLayerMotion();
         // The tiles held after Stop were the stopped frame's (phase 3).
         if (!IsPlaying) _holdTilesAfterStop = false;
 

@@ -1801,7 +1801,8 @@ public partial class MainViewModel
         //
         // Read BEFORE the routing decision on purpose: whether culling is worth
         // taking depends entirely on this, per B121 in ComposePlan.
-        var dirty = _publish.TakeDirty();
+        // Q305: the layer being painted may be drawn somewhere its keys put it.
+        var dirty = CoverActivePlacement(_publish.TakeDirty());
 
         // A dirty rect is document-space on the layer being painted, and a
         // layer with a depth lands its pixels somewhere else on screen while
@@ -2966,7 +2967,8 @@ public partial class MainViewModel
             if (shapes is { Count: 0 }) continue;
             passes.Add(new RenderPass(
                 _cache.Get(frame, scene.Width, scene.Height, celIndex: CurrentFrameIndex),
-                null, layer.Opacity, SceneRenderer.ToSkia(layer.BlendMode),
+                null, LayerMotionRender.Opacity(layer, CurrentFrameIndex), SceneRenderer.ToSkia(layer.BlendMode),
+                Matrix: LayerMotionRender.Matrix(layer, CurrentFrameIndex),
                 Shapes: LayerShapes.Resolve(shapes, _cache, scene.Width, scene.Height, CurrentFrameIndex),
                 Effect: EffectPasses.SelfFilter(layer, CurrentFrameIndex),
                 Style: EffectPasses.SelfStyle(layer, CurrentFrameIndex)));

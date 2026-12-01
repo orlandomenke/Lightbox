@@ -366,8 +366,9 @@ public static class SymbolRasterizer
             passes.Add(new RenderPass(
                 masks.Get(frame, info.Width, info.Height, celIndex: index),
                 null,
-                layer.Opacity,
+                LayerMotionRender.Opacity(layer, index),
                 SceneRenderer.ToSkia(layer.BlendMode),
+                Matrix: LayerMotionRender.Matrix(layer, index),
                 Shapes: LayerShapes.Resolve(shapes, masks, info.Width, info.Height, index),
                 Effect: EffectPasses.SelfFilter(layer, index),
                 Style: EffectPasses.SelfStyle(layer, index)));

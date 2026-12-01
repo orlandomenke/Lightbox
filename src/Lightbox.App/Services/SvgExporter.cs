@@ -206,7 +206,8 @@ public static class SvgExporter
             if (!scene.IsLayerVisible(layer)) continue;
             // Nothing of it reaches the canvas, and a layered file would carry
             // all of it: a sketch nobody can see, published by accident.
-            if (layer.Opacity <= 0) continue;
+            var opacity = LayerMotionRender.Opacity(layer, frameIndex);
+            if (opacity <= 0) continue;
             if (ExposureSheet.ExposedFrame(layer, frameIndex) is not { } frame) continue;
             if (frame.Strokes.Count == 0 && frame.PngBase64 is null && frame.Placements is not { Count: > 0 })
             {
@@ -215,7 +216,19 @@ public static class SvgExporter
 
             var name = XmlSafe(layer.Name);
             var group = new XElement(Ns + "g", new XAttribute("data-layer", name));
-            if (layer.Opacity < 1) group.Add(new XAttribute("opacity", N(Math.Clamp(layer.Opacity, 0, 1))));
+            if (opacity < 1) group.Add(new XAttribute("opacity", N(Math.Clamp(opacity, 0, 1))));
+            // A keyed move, turn or scale (Q305) is the group's transform: the
+            // paths stay as drawn, as the record keeps them. The matrix is in
+            // document pixels and the paths in output units, so only its
+            // offset is scaled.
+            if (LayerMotionRender.Matrix(layer, frameIndex) is { } placed)
+            {
+                group.Add(new XAttribute("transform",
+                    // "+ 0.0" turns a negative zero, which an unturned
+                    // rotation leaves behind, into the "0" a reader expects.
+                    $"matrix({N(placed.ScaleX + 0.0)} {N(placed.SkewY + 0.0)} {N(placed.SkewX + 0.0)} {N(placed.ScaleY + 0.0)} "
+                    + $"{N(placed.TransX * scale + 0.0)} {N(placed.TransY * scale + 0.0)})"));
+            }
             if (layer.BlendMode != LayerBlendMode.Normal)
             {
                 group.Add(new XAttribute("style", $"mix-blend-mode:{CssBlend(layer.BlendMode)}"));
