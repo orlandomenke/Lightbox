@@ -238,6 +238,59 @@ are — it shows one key's truth rather than an average. The armature summary
 row's key is a whole pose, so it offers the hint to open **Bones** and pick
 one bone's key instead of pretending a pose is three numbers.
 
+## Moving, turning, scaling and fading a layer
+
+A layer can be **keyed** as well as drawn: its opacity, its position, its
+rotation and its scale each change over time, eased between the frames you
+key them on. A fade-out, a character sliding across a held background, a
+prop that tumbles — one drawing, keyed, rather than one drawing per frame.
+
+**Window ▸ Dockers ▸ Motion** opens the panel. It shows the active layer at
+the playhead, a row per channel:
+
+| Row | What it is |
+| --- | --- |
+| **Opacity %** | How strongly the layer is drawn. While opacity has keys it takes over from the Layers docker's slider, and moving that slider keys it at the playhead. |
+| **X**, **Y** | An offset in canvas pixels. |
+| **Rotation°** | A turn about the pivot, clockwise. |
+| **Scale X %**, **Scale Y %** | Size about the pivot; 100 is at rest. |
+| **Pivot** | The point the layer turns and scales about. One per layer — it is not keyed. |
+
+**Typing a value keys that channel on this frame**, and only that channel —
+keying the position pins nothing about the fade. The box at the start of a
+row says whether a key sits here: tick it to key the value shown, untick it
+to take the key off. The ease box belongs to the key on this frame and says
+how it eases into the next one: linear, ease in, ease out, ease in-out or
+hold. Before the first key and after the last, a channel holds its value.
+
+The timeline ruler marks the active layer's keyed frames with a lilac dot,
+beside the camera's orange and the pose's blue. **Key layer here** and
+**Clear layer keys here** are in **Configure ▸ Shortcuts** under Timeline,
+unbound until you give them a key.
+
+**The drawings themselves never move.** Keys decide where and how strongly a
+layer is drawn — on the canvas, in onion skin (a ghost stands where its own
+frame had the layer), in every export and in SVG, where they become the
+layer group's opacity and transform. A layer clipped to a moved layer is
+clipped where that layer is drawn. Undo takes back each keying.
+
+**Painting on a moved layer lands under the pen.** The brush, eraser and
+mask strokes are recorded in the layer's own space, so the mark stays put on
+the layer as it moves on later frames — and a selection or a symmetry axis
+set on the page goes with them. On a frame where the layer is scaled flat
+there is nothing under the pen, and the status line says so.
+
+Not yet, on a frame where the layer's keys move it: the fill, shapes,
+gradients, text, the pen tool, transforming and moving, and picking lines
+each say they do not follow a layer's keys yet rather than landing
+somewhere other than where you aimed. Go to a frame where the layer is at
+rest, or use a brush. A drag box for keying the layer on the canvas is
+*Planned*.
+
+**Merging** a keyed layer down is refused when the result would put a frame
+in the wrong place: when the two layers move differently, or the upper one's
+opacity is keyed. Two layers keyed alike merge, and keep the keys.
+
 ## The scratch track
 
 **Audio is optional and absent until you add it** — the same rule the camera

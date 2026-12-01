@@ -662,6 +662,15 @@ the test needs relaxing.
     project files (design step 5); and MCP `effects.*` operations, deferred
     with the payload questions G12's pair review owns.
 
+- [x] Key a layer's opacity and transform over time (Q305) `evidence: LayerMotion, LayerMotionOps, LayerPlacement, LayerMotionRender, MotionPanelViewModel, MotionPanel, LayerMotionTests, LayerMotionRenderTests, LayerMotionPenTests, MotionDockerTests, IpcLayerMotionTests, ALayerNobodyKeyedWritesNoMotion, AStrokeOnAMovedLayerIsRecordedInTheLayersOwnSpace, ALayerClippedToAMovedBaseIsCarvedWhereTheBaseIsDrawn, TheLivePreviewShowsTheMarkUnderThePen, SetLayerKeyKeysOneChannelAsOneUndoStep`
+  - **Why now, and why before the Krita importer.** Asked why Lightbox could key effects, the camera and an armature but not a layer's opacity or position, the answer was that nobody had decided against it — and the owner chose to close the gap before the `.kra` importer, so Krita's opacity and transform channels map rather than being refused (Q305 answer 4, against the recommendation).
+  - **One keyed value per channel, on the shared `EffectParam`** (answer 5): `Layer.Motion` holds opacity, x, y, rotation and two scales plus a pivot, absent until keyed and back to absent when the last key goes. Keying a move pins no fade.
+  - **Every compositor asks one helper.** `LayerMotionRender` answers a layer's opacity and matrix on a frame, and the canvas, both exporters, SVG (the group's `transform`), the navigator and its cache stamp, fill sampling, the smudge backdrop, symbols and reference views call it. Ghosts stand where their own frame had the layer; a moved layer leaves the tile route. A clipping base or folder member moved by its own keys carves where it is drawn — a carve grouped in a layer, because a moved mask no longer covers the pass and a DstIn draw only reaches where its bitmap lands.
+  - **The mark lands under the pen** (answer 6). Points are mapped into the layer's space as they are stored, after the stabiliser, guides and tile wrap, which stay on the page; the symmetry axis and a selection's clip go with them, and the repaint is widened to where the layer is drawn — the one change a test proves load-bearing by removing it. The per-event cost on an unkeyed layer is one null test.
+  - **The Motion docker** (answers 7 and 8, the docker against the recommendation): a field per channel that keys it at the playhead, the key box and its ease, the pivot; key-here and clear-here in `ShortcutMap`, unbound; a lilac mark on the ruler; the Layers opacity slider keys opacity once it is keyed. MCP: `set_layer_key`, `clear_layer_key`, `set_layer_pivot`, `get_layer_motion`.
+  - **Left open on purpose**, and the reason this box is not the item below: fill, shapes, gradient, text, the pen tool, transform/move and line picking refuse on a frame where the layer is moved, with a sentence, rather than landing where they were not aimed. Merging is refused when the two layers move differently or the upper one's opacity is keyed.
+- [ ] Every point tool follows a layer's keys, and a layer is keyed by dragging it `evidence: LayerMotionGizmo, AFillOnAMovedLayerLandsWhereItWasAimed, ATransformBoxOnAMovedLayerSitsOnTheDrawing, DraggingTheLayerKeysItsPosition`
+  - The follow-up to the item above: each refusing tool mapped through `LayerPlacement.TryInverse` the way brushes are, and a canvas box that keys position, rotation and scale. Cost: M — seven entry points that each need their own test, and a gizmo told apart from Ctrl+T's, which transforms the drawing itself.
 ### Editing
 
 - [x] Selection tools `evidence: SelectVariant, ClipRegion, SelectionTests, ClipRegionRegistry, BeginSelectionMove, SelectionCtrlMoveTests, CtrlInsideAMarqueeMeansMoveRatherThanPick, CtrlOutsideTheMarqueeStillPicksAColour, WithNoSelectionCtrlIsTheEyedropperExactlyAsBefore, ThePointerSaysMoveWhileCtrlIsHeldOverTheSelection, TheDragMovesWhatIsInsideAndLeavesWhatIsNot, APressAsksAboutTheSelectionBeforeItFetchesAColour, TransformClipsToTheSelectionTests, HalfSelectedIsHalfMoved, PolygonSelectionPreviewTests, TheFirstVertexIsDrawnBeforeThereIsASecond`
@@ -900,10 +909,7 @@ it is re-rendered rather than recorded. What is missing is only presentation.
     not a copy per cel. The refusal is the PSD one, by name and all at once:
     filter, fill, vector, clone and file layers, transform and colorize masks,
     and anything else Lightbox has no model for.
-  - **Not decided, and to be asked before building rather than guessed**:
-    what happens to Krita's animated layer properties (opacity and transform
-    keyframes) — refused, or dropped with a warning — and whether Krita's audio
-    track comes across as the scratch track.
+  - **Decided (Q305)**: static free-transform masks are baked into the drawings; every keyframe arrives and Krita's range becomes the playback range; linked audio is left with a note; and Krita's opacity and transform keys map onto layer keys, which were built first for this (the item under *Layers and compositing*).
   - **Cost: L.** Roughly the PSD importer again — the reader and its hostile-input
     suite are most of it (a zip of attacker-shaped XML and an LZF decoder are
     two places a length can lie) — plus the timing mapping, which PSD never
