@@ -60,6 +60,16 @@
     <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!--
+    C# that runs inside a Unity Editor, not here: UnityLinkEndToEndTests hands each file to
+    `unity command script eval` with a file, which must be a .cs. Kept out of this assembly (it needs
+    UnityEditor) and copied beside it so the test finds them.
+  -->
+  <ItemGroup>
+    <Compile Remove="UnityE2E\**" />
+    <None Include="UnityE2E\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Include="..\Lightbox.Raster.Tests\PsdFixture.cs" Link="PsdFixture.cs" />
     <Compile Include="..\Lightbox.Raster.Tests\PsdLayerFixture.cs" Link="PsdLayerFixture.cs" />
