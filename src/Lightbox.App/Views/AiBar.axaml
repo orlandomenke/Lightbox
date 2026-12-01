@@ -48,7 +48,10 @@
     </Button>
     <ProgressBar IsIndeterminate="True" Width="{StaticResource SizeAiBusyBar}" IsVisible="{Binding AiBusy}"
                  VerticalAlignment="Center" />
-    <TextBlock Text="{Binding AiStatus}" VerticalAlignment="Center" Opacity="0.85" TextTrimming="CharacterEllipsis" />
+    <!-- The tooltip carries what the ellipsis cuts: an import's notes run long
+         (ui-critic, on the Krita importer's review). -->
+    <TextBlock Text="{Binding AiStatus}" VerticalAlignment="Center" Opacity="0.85" TextTrimming="CharacterEllipsis"
+               ToolTip.Tip="{Binding AiStatus}" />
     <!--
       Why the tool will do nothing here. Beside the status line rather than
       replacing it: this one follows the pointer and that one records what a
