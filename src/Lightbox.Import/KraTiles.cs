@@ -64,7 +64,7 @@ public static class KraTiles
     /// </param>
     public static SKBitmap Decode(
         byte[] file, byte[]? defaultPixel, int canvasWidth, int canvasHeight,
-        int offsetX, int offsetY, int maxTiles, out bool cropped)
+        int offsetX, int offsetY, int maxTiles, out bool cropped, bool premultiplied = false)
     {
         cropped = false;
         var pos = 0;
@@ -76,12 +76,13 @@ public static class KraTiles
         if (count < 0 || count > maxTiles)
             throw new FormatException($"Krita: a drawing claims {count} tiles, more than its canvas could hold.");
 
-        var info = new SKImageInfo(canvasWidth, canvasHeight, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        var info = new SKImageInfo(canvasWidth, canvasHeight, SKColorType.Rgba8888,
+            premultiplied ? SKAlphaType.Premul : SKAlphaType.Unpremul);
         var bitmap = new SKBitmap(info);
         try
         {
             var pixels = bitmap.GetPixelSpan();
-            Fill(pixels, defaultPixel);
+            Fill(pixels, defaultPixel, premultiplied);
 
             var tile = new byte[TileBytes];
             for (var i = 0; i < count; i++)
@@ -115,7 +116,7 @@ public static class KraTiles
                 // Widened before adding: an offset and a coordinate can each be
                 // near int.MaxValue in a hostile file.
                 long left = (long)x + offsetX, top = (long)y + offsetY;
-                if (!Place(tile, pixels, canvasWidth, canvasHeight, left, top)) cropped = true;
+                if (!Place(tile, pixels, canvasWidth, canvasHeight, left, top, premultiplied)) cropped = true;
             }
             return bitmap;
         }
@@ -140,14 +141,17 @@ public static class KraTiles
         return Header(file, ref pos, "DATA") == 0;
     }
 
-    private static void Fill(Span<byte> pixels, byte[]? bgra)
+    private static void Fill(Span<byte> pixels, byte[]? bgra, bool premultiplied)
     {
         if (bgra is null || bgra[3] == 0)
         {
             pixels.Clear();
             return;
         }
-        Span<byte> rgba = [bgra[2], bgra[1], bgra[0], bgra[3]];
+        var a = bgra[3];
+        Span<byte> rgba = premultiplied
+            ? [Mul(bgra[2], a), Mul(bgra[1], a), Mul(bgra[0], a), a]
+            : [bgra[2], bgra[1], bgra[0], a];
         for (var i = 0; i < pixels.Length; i += 4) rgba.CopyTo(pixels.Slice(i, 4));
     }
 
@@ -155,7 +159,14 @@ public static class KraTiles
     /// Copy one planar BGRA tile into the interleaved RGBA canvas, clipped.
     /// Returns false when any of it fell off the canvas.
     /// </summary>
-    private static bool Place(byte[] tile, Span<byte> canvas, int width, int height, long left, long top)
+    /// <summary>Skia's own premultiply rounding, so this matches drawing straight pixels onto a premultiplied canvas.</summary>
+    private static byte Mul(byte c, byte a)
+    {
+        var p = c * a + 128;
+        return (byte)((p + (p >> 8)) >> 8);
+    }
+
+    private static bool Place(byte[] tile, Span<byte> canvas, int width, int height, long left, long top, bool premultiplied)
     {
         var x0 = Math.Max(left, 0);
         var y0 = Math.Max(top, 0);
@@ -173,10 +184,20 @@ public static class KraTiles
             {
                 var t = ty * TileSide + (int)(cx - left);
                 var o = (int)(cx - x0) * 4;
-                row[o] = tile[2 * plane + t];
-                row[o + 1] = tile[plane + t];
-                row[o + 2] = tile[t];
-                row[o + 3] = tile[3 * plane + t];
+                var a = tile[3 * plane + t];
+                if (premultiplied)
+                {
+                    row[o] = Mul(tile[2 * plane + t], a);
+                    row[o + 1] = Mul(tile[plane + t], a);
+                    row[o + 2] = Mul(tile[t], a);
+                }
+                else
+                {
+                    row[o] = tile[2 * plane + t];
+                    row[o + 1] = tile[plane + t];
+                    row[o + 2] = tile[t];
+                }
+                row[o + 3] = a;
             }
         }
         return whole || IsClearOutside(tile, left, top, x0, y0, x1, y1);

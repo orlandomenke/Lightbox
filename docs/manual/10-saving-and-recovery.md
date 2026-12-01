@@ -211,25 +211,43 @@ the file, and arrives as one. As with a PSD, the pixels sit underneath anything
 you paint, and **Save** sends you to **Save as…**, so the Krita file is never
 written over.
 
-**A transform mask that moves or scales a layer is applied to its drawings**, and
-the status line says so. The mask itself is gone after the import, and the
-resampling will not match Krita's to the pixel. Selection masks, hidden masks and
-Krita's reference images are left behind, with a note: none of them is part of
-the picture.
+**A transform mask that moves or scales a layer or a group is applied to its
+drawings** (every drawing inside the group, for a group's), and the status line
+says so. The mask itself is gone after the import, and the resampling will not
+match Krita's to the pixel. Selection masks, the global selection, hidden masks
+and Krita's reference images are left behind, with a note: none of them is part
+of the picture.
+
+**Inherit Alpha comes across live where Lightbox can say it exactly, and baked
+where it cannot.** When a group's inherit-alpha layers sit together at its top,
+the group becomes a folder with a [shape](06-layers-selections-and-guides.md#keeping-a-folders-layers-inside-a-shape):
+the layers keep painting inside the ones beneath, as they did in Krita. When a
+plain layer sits between them, or a layer inherits alpha outside any group, the
+clip is applied to that layer's drawings instead: they look as they did in
+Krita, but new paint on them is not kept inside. Where the layers beneath change
+while the drawing is held, the drawing is split at each change, because the clip
+changes with them. The status line names which layers stayed live and which were
+baked.
 
 **Lightbox refuses a Krita file it cannot draw faithfully**, the way it refuses a
 PSD: filter, fill, vector, clone and file layers, transparency, filter and
 colorize masks, warp, cage, liquify and perspective transforms, a group with its
-own opacity or blend mode, colour other than 8-bit RGBA, and animated opacity or
-transform are listed with the layer that carries each one and the Krita step that
-fixes it.
+own opacity or blend mode, a group that is not Pass Through with a blend mode
+other than Normal inside it, colour channels switched off, colour other than
+8-bit RGBA, and animated opacity or transform are listed with the layer that
+carries each one and the step in Krita that fixes it. A file far larger than an
+animation needs (thousands of layers, or more drawings than fit in memory) is
+refused before anything is decoded.
 
 Linked audio is not brought across: Krita stores a path to the sound rather than
 the sound itself. Add it again with **♪ Add audio** on the Timeline docker's
 bar ([the scratch track](07-the-timeline.md#the-scratch-track)).
 
-Opening runs in the background, and the window stays usable while a long
-animation is read.
+A long animation takes a few seconds to read (half a second for a short one,
+about thirty for a 2736×1728 file of thirty layers). Meanwhile its tab says it
+is opening, and the canvas is covered and takes no edits, exactly as when a
+large Lightbox document opens. The status line's notes can run long: hover over
+it to read them all.
 
 ## Exporting a video
 

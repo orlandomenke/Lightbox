@@ -83,8 +83,8 @@ public sealed class KraFixture
             + $"visible=\"{(layer.Visible ? 1 : 0)}\" locked=\"{(layer.Locked ? 1 : 0)}\" collapsed=\"{(layer.Collapsed ? 1 : 0)}\" "
             + $"opacity=\"{layer.Opacity}\" compositeop=\"{layer.CompositeOp}\" x=\"{layer.X}\" y=\"{layer.Y}\" "
             + "intimeline=\"1\" colorlabel=\"0\" uuid=\"{00000000-0000-0000-0000-000000000000}\"";
-        if (layer.NodeType == "paintlayer") attrs += $" colorspacename=\"{layer.ColorSpace}\" onionskin=\"0\" channellockflags=\"1111\"";
-        if (layer.NodeType == "grouplayer") attrs += " passthrough=\"0\"";
+        if (layer.NodeType == "paintlayer") attrs += $" colorspacename=\"{layer.ColorSpace}\" onionskin=\"0\" channellockflags=\"1111\" channelflags=\"{layer.ChannelFlags}\"";
+        if (layer.NodeType == "grouplayer") attrs += $" passthrough=\"{(layer.PassThrough ? 1 : 0)}\"";
 
         var folder = Name + "/layers/";
         if (layer.NodeType == "paintlayer")
@@ -136,8 +136,12 @@ public sealed class KraFixture
             if (mask.Config is { } config) Put(zip, folder + maskFile + ".transformconfig", Encoding.UTF8.GetBytes(config));
         }
 
-        var inner = (layer.NodeType == "grouplayer" ? $"{pad} <layers>\n{children}{pad} </layers>\n" : "")
-            + (masks.Length > 0 ? $"{pad} <masks>\n{masks}{pad} </masks>\n" : "");
+        // Where Krita 5 writes masks, read off the owner's files: a paint
+        // layer's in a <masks> element, a group's in its own <layers> list
+        // beside its children.
+        var inner = layer.NodeType == "grouplayer"
+            ? $"{pad} <layers>\n{masks}{children}{pad} </layers>\n"
+            : masks.Length > 0 ? $"{pad} <masks>\n{masks}{pad} </masks>\n" : "";
         into.Append(inner.Length == 0 ? $"{pad}<layer {attrs}/>\n" : $"{pad}<layer {attrs}>\n{inner}{pad}</layer>\n");
     }
 
@@ -247,6 +251,15 @@ public sealed class KraLayerFixture
     public bool Locked { get; set; }
 
     public bool Collapsed { get; set; }
+
+    /// <summary>Krita's per-channel switches: empty when all are on, <c>1110</c> for Inherit Alpha.</summary>
+    public string ChannelFlags { get; set; } = "";
+
+    /// <summary>Inherit Alpha, as Krita writes it.</summary>
+    public bool InheritAlpha { get => ChannelFlags == "1110"; set => ChannelFlags = value ? "1110" : ""; }
+
+    /// <summary>A group's Pass Through; Krita's default for a new group is off.</summary>
+    public bool PassThrough { get; set; }
 
     public int Opacity { get; set; } = 255;
 

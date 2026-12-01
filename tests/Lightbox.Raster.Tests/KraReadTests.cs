@@ -338,4 +338,102 @@ public class KraReadTests
         Assert.Equal(16, KraReader.BlendModes.Count);
         Assert.Contains("normal", KraReader.BlendModes);
     }
+
+    // ---- inherit alpha (Q307) ------------------------------------------------------------
+
+    [Fact]
+    public void InheritAlphaIsReadFromTheSwitchedOffAlphaChannel()
+    {
+        var shade = KraLayerFixture.Solid("Shade", 1, 1, 1);
+        shade.InheritAlpha = true;
+        var bytes = new KraFixture { Layers = { shade, KraLayerFixture.Solid("Flat", 2, 2, 2) } }.Build();
+
+        using var kra = KraReader.Read(bytes);
+
+        Assert.False(kra.Layers[0].InheritAlpha);
+        Assert.True(kra.Layers[1].InheritAlpha);
+    }
+
+    [Fact]
+    public void AColourChannelSwitchedOffIsRefused()
+    {
+        var odd = KraLayerFixture.Solid("NoRed", 1, 1, 1);
+        odd.ChannelFlags = "1011";
+
+        var refused = Assert.Throws<KraUnsupportedException>(() => KraReader.Read(new KraFixture { Layers = { odd } }.Build()));
+
+        Assert.Equal("NoRed", Assert.Single(refused.Reasons).LayerName);
+    }
+
+    [Fact]
+    public void APremultipliedDecodeMatchesDrawingTheStraightOneOntoAPremultipliedCanvas()
+    {
+        var drawing = new KraDrawingFixture();
+        drawing.Tiles.Add(new KraTileFixture(0, 0, (x, y) => ((byte)(x * 4), (byte)(y * 4), (byte)200, (byte)(x * 3 + y))));
+        var bytes = new KraFixture { Width = 64, Height = 64, Layers = { new KraLayerFixture { Name = "A", Still = drawing } } }.Build();
+
+        using var kra = KraReader.Read(bytes);
+        var d = kra.Layers[0].Keyframes[0].Drawing;
+        using var straight = d.Decode(out _);
+        using var direct = d.Decode(out _, premultiplied: true);
+        using var drawn = new SKBitmap(new SKImageInfo(64, 64, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using (var canvas = new SKCanvas(drawn))
+        {
+            canvas.Clear(SKColors.Transparent);
+            using var image = SKImage.FromBitmap(straight);
+            canvas.DrawImage(image, 0, 0);
+        }
+
+        var worst = 0;
+        var a = direct.GetPixelSpan();
+        var b = drawn.GetPixelSpan();
+        for (var i = 0; i < a.Length; i++) worst = Math.Max(worst, Math.Abs(a[i] - b[i]));
+        Assert.True(worst <= 1, $"worst {worst}");
+    }
+
+    // ---- groups that are not pass-through --------------------------------------------
+
+    [Fact]
+    public void AnIsolatedGroupWithABlendInsideIsRefusedAndAPassThroughOneIsNot()
+    {
+        KraLayerFixture Group(bool passThrough)
+        {
+            var group = new KraLayerFixture { Name = passThrough ? "Open" : "Shut", NodeType = "grouplayer", PassThrough = passThrough };
+            var shade = KraLayerFixture.Solid("Shade", 1, 1, 1);
+            shade.CompositeOp = "multiply";
+            group.Children.Add(shade);
+            group.Children.Add(KraLayerFixture.Solid("Flat", 2, 2, 2));
+            return group;
+        }
+
+        using (var open = KraReader.Read(new KraFixture { Layers = { Group(true) } }.Build()))
+            Assert.Single(open.Layers);
+        var refused = Assert.Throws<KraUnsupportedException>(() => KraReader.Read(new KraFixture { Layers = { Group(false) } }.Build()));
+        var reason = Assert.Single(refused.Reasons);
+        Assert.Equal("Shut", reason.LayerName);
+        Assert.Contains("Pass Through", reason.Remedy);
+    }
+
+    [Fact]
+    public void AnIsolatedGroupOfNormalLayersOpensAsAFolder()
+    {
+        // Normal layers composite the same inside an isolated group and out of
+        // it — 191 of the owner's 192 groups are like this.
+        var group = new KraLayerFixture { Name = "Plain", NodeType = "grouplayer" };
+        group.Children.Add(KraLayerFixture.Solid("Line", 1, 1, 1));
+
+        using var kra = KraReader.Read(new KraFixture { Layers = { group } }.Build());
+
+        Assert.Equal(KraNodeKind.Group, Assert.Single(kra.Layers).Kind);
+    }
+
+    [Fact]
+    public void ALongLayerNameIsCutBeforeItReachesAMessage()
+    {
+        var bytes = new KraFixture { Layers = { new KraLayerFixture { Name = new string('x', 5000), NodeType = "shapelayer" } } }.Build();
+
+        var refused = Assert.Throws<KraUnsupportedException>(() => KraReader.Read(bytes));
+
+        Assert.True(Assert.Single(refused.Reasons).LayerName!.Length <= 129);
+    }
 }

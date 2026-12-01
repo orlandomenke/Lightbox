@@ -47,6 +47,27 @@ public static class KraReader
     /// <summary>The furthest frame a keyframe may sit on.</summary>
     public const int MaxFrame = 100_000;
 
+    // Whole-import budgets (sensitivity-guardian, on review). Each length above
+    // is bounded on its own; these bound what the lengths add up to, the lesson
+    // PsdReader's PixelBudget wrote down. A file of a few kilobytes could
+    // otherwise declare tens of thousands of layers over a hundred thousand
+    // frames, or a handful of canvas-sized drawings on a 23000-pixel canvas.
+
+    /// <summary>Paint layers in one file.</summary>
+    public const int MaxLayers = 4096;
+
+    /// <summary>Layers × frames: every one is a cel in the document.</summary>
+    public const long MaxCels = 2_000_000;
+
+    /// <summary>
+    /// Canvas pixels decoded across the whole import: one canvas per distinct
+    /// drawing. About 1,900 drawings at 4K — a long animation — and no more.
+    /// </summary>
+    public const long MaxDecodedPixels = 16L * 1024 * 1024 * 1024;
+
+    /// <summary>What one pixel file may inflate to, whatever its canvas.</summary>
+    private const int MaxPixelFile = 1024 * 1024 * 1024;
+
     /// <summary>
     /// Krita's blend-mode ids whose meaning Lightbox has. Any other id is
     /// refused by name rather than drawn as Normal.
@@ -99,7 +120,7 @@ public static class KraReader
             // How much one pixel file may inflate to: every tile it may claim,
             // stored as badly as a tile can be, and a line of header each.
             long perFile = (long)reader.MaxTilesPerDrawing * (64 * 64 * 4 * 2 + 64) + 4096;
-            context = new Context(reader, entries, name + "/layers/", (int)Math.Min(int.MaxValue - 1, perFile));
+            context = new Context(reader, entries, name + "/layers/", (int)Math.Min(MaxPixelFile, perFile));
 
             ReadAnimation(image, reader);
             reader.Layers = Stack(image.Element(Krita + "layers"), context, 0);
@@ -107,6 +128,7 @@ public static class KraReader
             if (image.Elements(Krita + "layers").Count() > 1)
                 context.Notes.Add("Only the first layer stack in the file was read.");
             if (context.Refusals.Count > 0) throw new KraUnsupportedException(context.Refusals);
+            Budget(reader);
             reader.Notes = context.Notes.Distinct().ToList();
             return reader;
         }
@@ -117,6 +139,24 @@ public static class KraReader
         }
     }
 
+    /// <summary>Refuse a file whose parts are each reasonable and whose sum is not.</summary>
+    private static void Budget(KraImage image)
+    {
+        var layers = image.PaintLayers().ToList();
+        if (layers.Count > MaxLayers)
+            throw new FormatException($"Krita: {layers.Count} paint layers is more than Lightbox will open from one file ({MaxLayers}).");
+        var frames = (long)Math.Max(
+            layers.SelectMany(l => l.Keyframes).Select(k => k.Time).DefaultIfEmpty(0).Max(),
+            image.Range?.To ?? 0) + 1;
+        if (layers.Count * frames > MaxCels)
+            throw new FormatException(
+                $"Krita: {layers.Count} layers over {frames} frames is more than Lightbox will open from one file.");
+        var drawings = layers.Sum(l => (long)l.Keyframes.Select(k => k.Drawing).Distinct().Count());
+        if (drawings * image.Width * image.Height > MaxDecodedPixels)
+            throw new FormatException(
+                $"Krita: {drawings} drawings at {image.Width}×{image.Height} is more than Lightbox will decode from one file.");
+    }
+
     private static void ReadAnimation(XElement image, KraImage into)
     {
         if (image.Element(Krita + "animation") is not { } animation) return;
@@ -125,6 +165,12 @@ public static class KraReader
             && fps is >= 1 and <= 240)
         {
             into.Fps = fps;
+        }
+        if (animation.Element(Krita + "currentTime") is { } now
+            && int.TryParse((string?)now.Attribute("value"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var time)
+            && time is >= 0 and <= MaxFrame)
+        {
+            into.CurrentTime = time;
         }
         if (animation.Element(Krita + "range") is { } range)
         {
@@ -147,6 +193,19 @@ public static class KraReader
         {
             if (Node(layer, context, depth) is { } node) nodes.Add(node);
         }
+        // The image's own masks sit in its top-level list, beside its layers
+        // (a group's do too, and Group reads those). Only a global selection
+        // is one in the owner's files; it is not part of the picture.
+        if (depth == 0)
+        {
+            foreach (var mask in layers.Elements(Krita + "mask"))
+            {
+                if ((string?)mask.Attribute("nodetype") == "selectionmask")
+                    context.Notes.Add("The global selection was left behind.");
+                else
+                    context.Refusals.Add(new KraUnsupported(MaskKind((string?)mask.Attribute("nodetype") ?? ""), null, "merge the mask into the layers it covers"));
+            }
+        }
         return nodes;
     }
 
@@ -154,6 +213,9 @@ public static class KraReader
     {
         var name = (string?)layer.Attribute("name") ?? "Layer";
         var type = (string?)layer.Attribute("nodetype") ?? "";
+        // A name reaches refusals, notes and the status line; a file can make
+        // it a megabyte long.
+        if (name.Length > 128) name = name[..128] + "…";
         switch (type)
         {
             case "paintlayer":
@@ -198,10 +260,22 @@ public static class KraReader
             keyframes = [new KraKeyframe(0, context.Drawing(file, defaultPixel, Int(layer, "x", 0), Int(layer, "y", 0)))];
         }
 
+        // Krita switches channels off per layer; with alpha off the layer
+        // inherits the alpha beneath it. Colour channels switched off have no
+        // equivalent here.
+        var channels = (string?)layer.Attribute("channelflags") ?? "";
+        var inherit = channels == "1110";
+        if (channels is not ("" or "1111" or "1110"))
+        {
+            context.Refusals.Add(new KraUnsupported(
+                "colour channels switched off", name, "turn every channel back on in the layer's properties"));
+        }
+
         return new KraNode
         {
             Name = name,
             Kind = KraNodeKind.Paint,
+            InheritAlpha = inherit,
             Visible = Flag(layer, "visible", true),
             Locked = Flag(layer, "locked", false),
             Opacity = opacity,
@@ -231,6 +305,40 @@ public static class KraReader
         {
             context.Refusals.Add(new KraUnsupported("keyframes on a group", name, "key the layers inside it instead"));
         }
+        if ((string?)layer.Attribute("channelflags") is { Length: > 0 } flags && flags != "1111")
+        {
+            context.Refusals.Add(new KraUnsupported(
+                "Inherit Alpha or a channel switched off on a group", name, "turn it off on the group and on the layers inside it instead"));
+        }
+
+        var children = Stack(layer.Element(Krita + "layers"), context, depth + 1);
+
+        // A group's masks are not in a <masks> element as a layer's are: Krita
+        // writes them into the group's own <layers> list, beside its children
+        // — five of the eight transform masks in the owner's files sit there,
+        // and the first build of this reader walked past every one of them,
+        // drawing two figures hundreds of pixels from where Krita drew them. A
+        // static free transform on a group moves every drawing inside it, which
+        // for a pass-through group at Normal is the same picture as moving the
+        // group's composite (an isolated group that blends is refused below).
+        var groupMasks = layer.Element(Krita + "layers")?.Elements(Krita + "mask") ?? [];
+        if (Masks(groupMasks, name, context) is { } moved)
+        {
+            foreach (var child in children) Place(child, moved);
+        }
+
+        // A Krita group that is not pass-through composites its layers on their
+        // own first, so a Multiply inside it multiplies only its siblings. A
+        // Lightbox folder is always pass-through: the same layers would multiply
+        // everything beneath the folder too. Normal layers come out the same
+        // either way, which is why only a blend mode is refused (adversary, on
+        // review).
+        if (!Flag(layer, "passthrough", false) && children.Any(Blends))
+        {
+            context.Refusals.Add(new KraUnsupported(
+                "a group that blends its layers among themselves (not Pass Through)", name,
+                "turn on Pass Through for the group, or merge the group"));
+        }
 
         return new KraNode
         {
@@ -239,9 +347,13 @@ public static class KraReader
             Visible = Flag(layer, "visible", true),
             Locked = Flag(layer, "locked", false),
             Collapsed = Flag(layer, "collapsed", false),
-            Children = Stack(layer.Element(Krita + "layers"), context, depth + 1),
+            Children = children,
         };
     }
+
+    /// <summary>Whether a node, or anything inside it, uses a blend mode other than Normal.</summary>
+    private static bool Blends(KraNode node) =>
+        node.CompositeOp != "normal" || node.Children.Any(Blends);
 
     /// <summary>A node's blend id and opacity, refusing an id Lightbox cannot draw.</summary>
     private static (string Op, double Opacity) Look(XElement layer, string name, Context context)
@@ -263,10 +375,33 @@ public static class KraReader
     /// (Q305, answer 1), what does not change the picture is noted, and the rest
     /// is refused by name.
     /// </summary>
-    private static KraTransform? Masks(XElement layer, string name, Context context)
+    /// <summary>Apply a group's transform to everything inside it, after each layer's own.</summary>
+    private static void Place(KraNode node, KraTransform outer)
+    {
+        if (node.Kind == KraNodeKind.Group)
+        {
+            foreach (var child in node.Children) Place(child, outer);
+            return;
+        }
+        node.Transform = node.Transform is { } inner ? Then(inner, outer) : outer;
+    }
+
+    /// <summary><paramref name="first"/>, then <paramref name="second"/>: the matrix product second·first.</summary>
+    internal static KraTransform Then(KraTransform first, KraTransform second) => new(
+        second.A * first.A + second.B * first.C,
+        second.A * first.B + second.B * first.D,
+        second.A * first.Tx + second.B * first.Ty + second.Tx,
+        second.C * first.A + second.D * first.C,
+        second.C * first.B + second.D * first.D,
+        second.C * first.Tx + second.D * first.Ty + second.Ty);
+
+    private static KraTransform? Masks(XElement layer, string name, Context context) =>
+        Masks(layer.Element(Krita + "masks")?.Elements(Krita + "mask") ?? [], name, context);
+
+    private static KraTransform? Masks(IEnumerable<XElement> masks, string name, Context context)
     {
         KraTransform? transform = null;
-        foreach (var mask in layer.Element(Krita + "masks")?.Elements(Krita + "mask") ?? [])
+        foreach (var mask in masks)
         {
             var type = (string?)mask.Attribute("nodetype") ?? "";
             var visible = Flag(mask, "visible", true);
@@ -282,12 +417,12 @@ public static class KraReader
             }
             if (type != "transformmask")
             {
-                context.Refusals.Add(new KraUnsupported(MaskKind(type), name, "right-click the mask ▸ Merge Down, or delete it"));
+                context.Refusals.Add(new KraUnsupported(MaskKind(type), name, "merge the mask into its layer, or delete it"));
                 continue;
             }
             if ((string?)mask.Attribute("keyframes") is { Length: > 0 })
             {
-                context.Refusals.Add(new KraUnsupported("an animated transform mask", name, "right-click the mask ▸ Merge Down"));
+                context.Refusals.Add(new KraUnsupported("an animated transform mask", name, "merge the mask into its layer"));
                 continue;
             }
             if (transform is not null)
@@ -314,7 +449,7 @@ public static class KraReader
         var config = context.Optional(file + ".transformconfig", 1024 * 1024);
         if (config is null)
         {
-            context.Refusals.Add(new KraUnsupported("a transform mask with no settings", name, "right-click the mask ▸ Merge Down"));
+            context.Refusals.Add(new KraUnsupported("a transform mask with no settings", name, "merge the mask into its layer"));
             return null;
         }
         var data = Xml(config).Root?.Element("data");
@@ -323,7 +458,7 @@ public static class KraReader
         {
             context.Refusals.Add(new KraUnsupported(
                 "a warp, cage, liquify, mesh or perspective transform mask", name,
-                "right-click the mask ▸ Merge Down"));
+                "merge the mask into its layer"));
             return null;
         }
 
@@ -337,7 +472,7 @@ public static class KraReader
                 || Number(flat.Attribute("m33"), 1) != 1);
         if (Value("aX") != 0 || Value("aY") != 0 || perspective)
         {
-            context.Refusals.Add(new KraUnsupported("a perspective transform mask", name, "right-click the mask ▸ Merge Down"));
+            context.Refusals.Add(new KraUnsupported("a perspective transform mask", name, "merge the mask into its layer"));
             return null;
         }
 
@@ -351,7 +486,7 @@ public static class KraReader
         double[] all = [ox, oy, cx, cy, sx, sy, hx, hy, turn];
         if (all.Any(v => !double.IsFinite(v) || Math.Abs(v) > 1e7) || Math.Abs(sx) < 1e-4 || Math.Abs(sy) < 1e-4)
         {
-            context.Refusals.Add(new KraUnsupported("a transform mask that flattens or overflows the layer", name, "right-click the mask ▸ Merge Down"));
+            context.Refusals.Add(new KraUnsupported("a transform mask that flattens or overflows the layer", name, "merge the mask into its layer"));
             return null;
         }
 
@@ -424,8 +559,8 @@ public static class KraReader
     private static string LayerRemedy(string type) => type switch
     {
         "shapelayer" or "filelayer" or "clonelayer" or "generatorlayer" =>
-            "right-click it ▸ Convert ▸ to Paint Layer",
-        _ => "merge it down onto the layer beneath (Layer ▸ Merge with Layer Below)",
+            "convert it to a paint layer",
+        _ => "merge it into the layer beneath",
     };
 
     private static string MaskKind(string type) => type switch
@@ -463,7 +598,16 @@ public static class KraReader
         try
         {
             using var source = entry.Open();
-            return BrushsetReader.ReadBounded(source, limit, entry.Name);
+            using var into = new MemoryStream();
+            var buffer = new byte[81920];
+            int read;
+            while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                if (into.Length + read > limit)
+                    throw new FormatException($"Krita: {entry.Name} unpacks to more than a drawing could need.");
+                into.Write(buffer, 0, read);
+            }
+            return into.ToArray();
         }
         catch (InvalidDataException ex)
         {

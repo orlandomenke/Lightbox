@@ -243,4 +243,36 @@ public class KraHostileInputTests
         var refused = Assert.Throws<KraUnsupportedException>(() => KraReader.Read(new KraFixture { Layers = { layer } }.Build()));
         Assert.Contains("flattens", Assert.Single(refused.Reasons).Feature);
     }
+
+    // ---- what the parts add up to (sensitivity-guardian, on review) -----------------
+
+    [Fact]
+    public void MoreLayersThanTheBudgetAreRefused()
+    {
+        var fixture = new KraFixture { Width = 8, Height = 8, Range = null };
+        for (var i = 0; i <= KraReader.MaxLayers; i++)
+            fixture.Layers.Add(new KraLayerFixture { Name = $"L{i}", Still = KraDrawingFixture.Blank() });
+        Refused(fixture.Build());
+    }
+
+    [Fact]
+    public void LayersTimesFramesPastTheBudgetIsRefusedBeforeAnyCelExists()
+    {
+        // Thirty blank layers are nothing; over a hundred thousand frames they
+        // are three million cels.
+        var fixture = new KraFixture { Width = 8, Height = 8, Range = (0, KraReader.MaxFrame) };
+        for (var i = 0; i < 30; i++)
+            fixture.Layers.Add(new KraLayerFixture { Name = $"L{i}", Still = KraDrawingFixture.Blank() });
+        Refused(fixture.Build());
+    }
+
+    [Fact]
+    public void DrawingsTimesTheCanvasPastTheBudgetIsRefusedBeforeAnyIsDecoded()
+    {
+        // Fifty distinct drawings on a 20000-pixel canvas: the file is a few
+        // kilobytes, the decode would be twenty billion pixels.
+        var layer = new KraLayerFixture { Name = "Many", DefaultPixel = [0, 0, 0, 255] };
+        for (var i = 0; i < 50; i++) layer.Keyframes.Add(new KraKeyFixture(i, KraDrawingFixture.Blank()));
+        Refused(new KraFixture { Width = 20000, Height = 20000, Range = (0, 49), Layers = { layer } }.Build());
+    }
 }

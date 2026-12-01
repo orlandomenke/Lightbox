@@ -659,6 +659,36 @@ public partial class MainViewModel
         return true;
     }
 
+    /// <summary>
+    /// Read something that is not a Lightbox document — a Krita file — on a
+    /// worker, under the same cover as <see cref="OpenDocumentFileAsync"/>: the
+    /// "opening" tab, the covered canvas and no edits until it arrives (Q229).
+    /// Exceptions from <paramref name="read"/> reach the caller, which knows how
+    /// to explain its own format's refusals.
+    /// </summary>
+    /// <remarks>
+    /// Without the cover the old document stays live for the seconds an
+    /// animation takes to read, and an edit racing the switch is the thing Q229
+    /// ruled out (ui-critic, on the Krita importer's review).
+    /// </remarks>
+    public async Task<T> ReadWhileOpeningAsync<T>(string title, string path, Func<T> read)
+    {
+        var opening = new OpeningDocument(title, path);
+        OpeningDocuments.Add(opening);
+        OnPropertyChanged(nameof(IsOpeningDocument));
+        OnPropertyChanged(nameof(OpeningTitle));
+        try
+        {
+            return await Task.Run(read);
+        }
+        finally
+        {
+            OpeningDocuments.Remove(opening);
+            OnPropertyChanged(nameof(IsOpeningDocument));
+            OnPropertyChanged(nameof(OpeningTitle));
+        }
+    }
+
     // ---- crash recovery (B394) ----------------------------------------------------
 
     /// <summary>Every open document the recovery copies cover, as they need to see it.</summary>

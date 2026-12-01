@@ -60,10 +60,14 @@ public sealed class KraDrawing
     /// owns it. <paramref name="cropped"/> is true when any painted pixel lay
     /// off the canvas — Krita keeps those, a Lightbox drawing cannot.
     /// </summary>
-    public SKBitmap Decode(out bool cropped) =>
+    /// <param name="premultiplied">
+    /// Premultiply as the tiles are placed, for a caller that would otherwise
+    /// draw the straight pixels onto a premultiplied canvas only to do that.
+    /// </param>
+    public SKBitmap Decode(out bool cropped, bool premultiplied = false) =>
         KraTiles.Decode(
             _owner.ReadPixelFile(Entry), DefaultPixel, _owner.Width, _owner.Height,
-            OffsetX, OffsetY, _owner.MaxTilesPerDrawing, out cropped);
+            OffsetX, OffsetY, _owner.MaxTilesPerDrawing, out cropped, premultiplied);
 }
 
 /// <summary>
@@ -106,11 +110,21 @@ public sealed class KraNode
     /// </summary>
     public IReadOnlyList<KraKeyframe> Keyframes { get; init; } = [];
 
+    /// <summary>
+    /// Krita's Inherit Alpha: the layer shows only where the layers beneath it
+    /// in its group have paint. Stored by Krita as the alpha channel switched
+    /// off in <c>channelflags</c> (<c>1110</c>).
+    /// </summary>
+    public bool InheritAlpha { get; init; }
+
     /// <summary>Whether the layer is on Krita's timeline with keyframes of its own.</summary>
     public bool Animated { get; init; }
 
-    /// <summary>A static free transform mask to bake into every drawing, or null.</summary>
-    public KraTransform? Transform { get; init; }
+    /// <summary>
+    /// The static free transforms to bake into every drawing, or null: the
+    /// layer's own mask, then those of the groups around it, as one matrix.
+    /// </summary>
+    public KraTransform? Transform { get; internal set; }
 }
 
 /// <summary>A <c>.kra</c>, read: canvas, timing and the layer stack.</summary>
@@ -146,6 +160,13 @@ public sealed class KraImage : IDisposable
 
     /// <summary>Frames per second; 24 when the file has no animation block.</summary>
     public int Fps { get; internal set; } = 24;
+
+    /// <summary>
+    /// The frame Krita was on when it saved — the one its own
+    /// <c>mergedimage.png</c> shows, which is what makes that picture a
+    /// reference to check an import against. Null for a still image.
+    /// </summary>
+    public int? CurrentTime { get; internal set; }
 
     /// <summary>Krita's play range, inclusive, or null for a still image.</summary>
     public (int From, int To)? Range { get; internal set; }
