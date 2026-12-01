@@ -76,28 +76,68 @@ public class LineCleanerPerformanceTests(ITestOutputHelper output)
     private const double BuildFactor = 1;
 #endif
 
+    /// <summary>
+    /// Guided, quadrupled for the same reason as the plain test below: twice the
+    /// lines measured 1.8–2.1× against a limit of 3×, too close to the
+    /// quadratic version's 4× to be trusted. Quadrupled, measured 2026-11-30 in
+    /// Release: correct 3.3–4.3× alone and under six-way load, quadratic 16.4×.
+    /// </summary>
     [Fact]
     [Trait("Category", "Performance")]
-    public void TwiceTheLinesCleansTowardKeysInAboutTwiceTheTime()
+    public void FourTimesTheLinesCleansTowardKeysInAboutFourTimesTheTime()
     {
-        var a = Fastest(() => LineCleaner.CleanGuided(Dense(300, 100, 0), [Dense(300, 100, 7), Dense(300, 100, 13)]));
-        var b = Fastest(() => LineCleaner.CleanGuided(Dense(600, 100, 0), [Dense(600, 100, 7), Dense(600, 100, 13)]));
-        output.WriteLine($"guided: 300 lines {a:F0} ms, 600 lines {b:F0} ms, ratio {b / a:F2}");
+        var (small, smallKeys) = (Dense(300, 100, 0), new IReadOnlyList<Stroke>[] { Dense(300, 100, 7), Dense(300, 100, 13) });
+        var (large, largeKeys) = (Dense(1200, 100, 0), new IReadOnlyList<Stroke>[] { Dense(1200, 100, 7), Dense(1200, 100, 13) });
 
-        Assert.True(b < 3 * a + 50, $"600 lines cost {b / a:F2}x what 300 did");
+        var (a, b) = FastestOfEach(() => LineCleaner.CleanGuided(small, smallKeys), () => LineCleaner.CleanGuided(large, largeKeys));
+        output.WriteLine($"guided: 300 lines {a:F0} ms, 1200 lines {b:F0} ms, ratio {b / a:F2}");
+
+        Assert.True(b < 8 * a + 50, $"1200 lines cost {b / a:F2}x what 300 did");
     }
 
+    /// <summary>
+    /// The fastest of several alternating runs of each — both warmed first, so
+    /// neither is timed on code the JIT has not finished with, and interleaved,
+    /// so a burst of load on the runner lands on both rather than on one.
+    /// </summary>
+    private static (double Small, double Large) FastestOfEach(Action small, Action large, int tries = 5)
+    {
+        small();
+        large();
+        var (a, b) = (double.MaxValue, double.MaxValue);
+        for (var i = 0; i < tries; i++)
+        {
+            var start = Stopwatch.GetTimestamp();
+            small();
+            a = Math.Min(a, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            start = Stopwatch.GetTimestamp();
+            large();
+            b = Math.Min(b, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+        return (a, b);
+    }
+
+    /// <summary>
+    /// Four times the lines, not two: doubling could not tell the two apart. The
+    /// correct cleaner measured 2.1–2.45× for twice the lines locally and 3.37×
+    /// on a loaded CI runner; the quadratic one — the grid switched off, every
+    /// end tested against every segment — measured 3.95×. A limit between those
+    /// either flakes or misses. Quadrupled, measured 2026-11-30 in Release: the
+    /// correct cleaner 4.2–4.8× alone and up to 5.8× with six copies running at
+    /// once; the quadratic one 14.9×. The limit of 8 sits about halfway between
+    /// them in ratio terms, with room on both sides. A Debug build measured
+    /// 5.0–5.4×, under four-way load included.
+    /// </summary>
     [Fact]
     [Trait("Category", "Performance")]
-    public void TwiceTheLinesCostsAboutTwiceNotFourTimes()
+    public void FourTimesTheLinesCostsAboutFourTimesNotSixteen()
     {
         var small = Dense(300, 100, 0);
-        var large = Dense(600, 100, 0);
+        var large = Dense(1200, 100, 0);
 
-        var a = Fastest(() => LineCleaner.Clean(small));
-        var b = Fastest(() => LineCleaner.Clean(large));
-        output.WriteLine($"300 lines {a:F0} ms, 600 lines {b:F0} ms, ratio {b / a:F2}");
+        var (a, b) = FastestOfEach(() => LineCleaner.Clean(small), () => LineCleaner.Clean(large));
+        output.WriteLine($"300 lines {a:F0} ms, 1200 lines {b:F0} ms, ratio {b / a:F2}");
 
-        Assert.True(b < 3 * a + 20, $"600 lines cost {b / a:F2}x what 300 did");
+        Assert.True(b < 8 * a + 50, $"1200 lines cost {b / a:F2}x what 300 did");
     }
 }

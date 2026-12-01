@@ -87,6 +87,7 @@ public partial class MainViewModel
     /// </remarks>
     public bool BeginPathEditAt(double x, double y, double tolerance)
     {
+        if (RefusedOnMovedLayer("Editing a path")) return false;
         var strokes = PickableStrokes();
         if (strokes.Count == 0) return false;
 

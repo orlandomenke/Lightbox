@@ -498,6 +498,14 @@ public sealed class Layer : IJsonOnDeserializing
 
     public double Opacity { get; set; } = 1;
 
+    /// <summary>
+    /// Keys on this layer's opacity and transform (Q305), or null — and absent
+    /// — on every layer nobody keyed. Read it through
+    /// <see cref="LayerMotionOps.OpacityAt"/> and <see cref="LayerMotionOps.At"/>
+    /// rather than <see cref="Opacity"/> wherever a frame is being drawn.
+    /// </summary>
+    public LayerMotion? Motion { get; set; }
+
     public LayerBlendMode BlendMode { get; set; } = LayerBlendMode.Normal;
 
     /// <summary>The layer folder this layer belongs to (null = ungrouped).</summary>
@@ -580,6 +588,7 @@ public sealed class Layer : IJsonOnDeserializing
         copy.Cels = Cels.Select(c => c.Clone(frame)).ToList();
         copy.Mask = Mask?.Clone(frame);
         copy.Effects = Effects?.Clone();
+        copy.Motion = Motion?.Clone();
         return copy;
     }
 }

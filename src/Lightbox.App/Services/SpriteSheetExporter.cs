@@ -807,8 +807,9 @@ public static class SpriteSheetExporter
             var shapes = LayerShapes.For(scene, layerIndex, index);
             if (shapes is { Count: 0 }) continue;
             passes.Add(new RenderPass(
-                At(cache, scene).Get(frame, scene.Width, scene.Height, celIndex: index), null, layer.Opacity,
+                At(cache, scene).Get(frame, scene.Width, scene.Height, celIndex: index), null, LayerMotionRender.Opacity(layer, index),
                 SceneRenderer.ToSkia(layer.BlendMode),
+                Matrix: LayerMotionRender.Matrix(layer, index),
                 Shapes: LayerShapes.Resolve(shapes, cache, scene.Width, scene.Height, index),
                 Effect: EffectPasses.SelfFilter(layer, index),
                 Style: EffectPasses.SelfStyle(layer, index)));

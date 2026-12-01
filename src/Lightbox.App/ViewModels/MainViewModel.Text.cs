@@ -369,6 +369,7 @@ public partial class MainViewModel
     /// </remarks>
     public void BeginText(double x, double y)
     {
+        if (RefusedOnMovedLayer("Text")) return;
         if (ActiveTool != ToolId.Text || IsPlaying) return;
         if (TextSessionActive) CommitText();
         if (!CanEdit(ActiveLayer, "type on it")) return;

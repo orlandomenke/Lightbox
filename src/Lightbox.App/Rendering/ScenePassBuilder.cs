@@ -481,6 +481,15 @@ internal static class ScenePassBuilder
             // depthless layer must keep taking it.
             var parallax = parallaxFrame?.MatrixFor(layer.Depth);
 
+            // The layer's own keyed move, turn and scale (Q305), nested inside
+            // its plane: the pixels are placed in the layer's space, then the
+            // plane parallaxes them. Null for a layer nobody keyed, which is
+            // every layer of every document from before keys existed, and keeps
+            // them on exactly the arms they always took.
+            var motion = MotionMatrix(layer, state.FrameIndex);
+            var plane = Plane(parallax, motion);
+            var layerOpacity = LayerMotionRender.Opacity(layer, state.FrameIndex);
+
             // An imported reference goes over the paper and under every
             // drawing — the same place as the photograph you would tape to the
             // lightbox. Over the paper because the paper is opaque and would
@@ -506,7 +515,7 @@ internal static class ScenePassBuilder
                 if (layer.HasLiveEffects && shapes is not { Count: 0 })
                 {
                     passes.Add(new PassSpec(
-                        null, state.FrameIndex, null, null, layer.Opacity,
+                        null, state.FrameIndex, null, null, layerOpacity,
                         Shapes: shapes, Fx: layer.Effects, Adjusts: true));
                 }
                 if (isActive) activeEnd = passes.Count;
@@ -592,7 +601,9 @@ internal static class ScenePassBuilder
                     posed: cache.Rig.IsPosed(frame), shaped: shapes is not null,
                     paperMoved: paperHasMoved, docEffects: docEffects);
                 tileFallbacks.Note(why);
-                if (why == TileFallbackReason.None) tileFrame = frame;
+                // A moved layer is placed by its pass matrix, which the tiles do
+                // not carry (Q305) — it takes the bitmap route like a posed one.
+                if (why == TileFallbackReason.None && motion is null) tileFrame = frame;
             }
 
             // Blur and smudge REPLACE the layer rather than overlaying it.
@@ -647,8 +658,8 @@ internal static class ScenePassBuilder
                 if (parts.Static is { } stay)
                 {
                     passes.Add(new PassSpec(
-                        null, state.FrameIndex, stay, null, layer.Opacity,
-                        SceneRenderer.ToSkia(layer.BlendMode), Matrix: parallax,
+                        null, state.FrameIndex, stay, null, layerOpacity,
+                        SceneRenderer.ToSkia(layer.BlendMode), Matrix: plane,
                         Shapes: shapes, Fx: fx));
                 }
                 if (cage is not null)
@@ -658,8 +669,8 @@ internal static class ScenePassBuilder
                     // parallax, when there is one, is the pass matrix the mesh
                     // nests under, as the single-matrix preview nests.
                     passes.Add(new PassSpec(
-                        null, state.FrameIndex, parts.Moving, null, layer.Opacity,
-                        SceneRenderer.ToSkia(layer.BlendMode), overlay, parallax,
+                        null, state.FrameIndex, parts.Moving, null, layerOpacity,
+                        SceneRenderer.ToSkia(layer.BlendMode), overlay, plane,
                         Shapes: shapes, Fx: fx, Mesh: cage));
                 }
                 else if (bands is { Count: > 0 })
@@ -672,9 +683,9 @@ internal static class ScenePassBuilder
                     foreach (var (source, cell) in bands)
                     {
                         passes.Add(new PassSpec(
-                            null, state.FrameIndex, parts.Moving, null, layer.Opacity,
+                            null, state.FrameIndex, parts.Moving, null, layerOpacity,
                             SceneRenderer.ToSkia(layer.BlendMode), overlay,
-                            parallax is { } bpm ? SKMatrix.Concat(bpm, cell) : cell,
+                            plane is { } bpm ? SKMatrix.Concat(bpm, cell) : cell,
                             Source: source,
                             Shapes: shapes, Fx: fx));
                     }
@@ -687,9 +698,9 @@ internal static class ScenePassBuilder
                     // Q216: a ramp gives the drawing at the playhead its own share.
                     var preview = live.RampPreview?.Invoke(layer, state.FrameIndex) ?? live.TransformPreview!.Value;
                     passes.Add(new PassSpec(
-                        null, state.FrameIndex, parts.Moving, null, layer.Opacity,
+                        null, state.FrameIndex, parts.Moving, null, layerOpacity,
                         SceneRenderer.ToSkia(layer.BlendMode), overlay,
-                        parallax is { } pm ? SKMatrix.Concat(pm, preview) : preview,
+                        plane is { } pm ? SKMatrix.Concat(pm, preview) : preview,
                         Shapes: shapes, Fx: fx));
                 }
                 if (state.Onion.DrawOver) passes.AddRange(ghosts);
@@ -706,11 +717,11 @@ internal static class ScenePassBuilder
             // document the moment the mode was switched on.
             var opacity = state.IsLightTable && !state.IsPlaying
                 && !layer.IsBackground && !isActive
-                ? layer.Opacity * state.Onion.Opacity
-                : layer.Opacity;
+                ? layerOpacity * state.Onion.Opacity
+                : layerOpacity;
             passes.Add(new PassSpec(
                 celFrame, state.FrameIndex, bmp, null, opacity,
-                SceneRenderer.ToSkia(layer.BlendMode), overlay, parallax,
+                SceneRenderer.ToSkia(layer.BlendMode), overlay, plane,
                 SourceFrame: tileFrame, Shapes: shapes,
                 MaskScratch: maskScratch, MaskScratchErases: maskErases,
                 Fx: fx));
@@ -1091,12 +1102,21 @@ internal static class ScenePassBuilder
     {
         // A set built once per session, not a scan: this is per ghost per
         // publish, and a whole layer's session can hold hundreds of drawings.
-        if (drag is not { } d || !d.FrameIds.Contains(ghost.Id)) return parallax;
+        // A ghost is the layer at another time, so it stands where that
+        // frame's keys put the layer (Q305), inside the plane.
+        var plane = Plane(parallax, MotionMatrix(layer, index));
+        if (drag is not { } d || !d.FrameIds.Contains(ghost.Id)) return plane;
         // Under a ramp a ghost shows the share of the cel it stands at, which
         // is the share its drawing will be given there (Q216).
         var preview = ramp?.Invoke(layer, index) ?? d.Preview;
-        return parallax is { } pm ? SKMatrix.Concat(pm, preview) : preview;
+        return plane is { } pm ? SKMatrix.Concat(pm, preview) : preview;
     }
+
+    /// <summary>The layer's keyed placement on a frame; see <see cref="LayerMotionRender"/>.</summary>
+    internal static SKMatrix? MotionMatrix(Layer layer, int frame) => LayerMotionRender.Matrix(layer, frame);
+
+    /// <summary>The layer's placement nested inside its parallax plane; either may be null.</summary>
+    internal static SKMatrix? Plane(SKMatrix? parallax, SKMatrix? motion) => LayerMotionRender.Within(parallax, motion);
 
     private static IReadOnlyList<int> PinnedGhostIndices(Scene scene) =>
         scene.GhostFrames is { Count: > 0 } pinned ? pinned : [];

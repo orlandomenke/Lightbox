@@ -137,6 +137,18 @@ public static class ImageResize
             // layer, not in a cel — left unscaled, the content would slide
             // out from under its own carve.
             if (layer.Mask is { } mask && scaled.Add(mask.Frame)) ScaleFrame(mask.Frame, sx, sy, mark, resampler);
+
+            // A keyed move is a distance on the paper and the pivot a place on
+            // it (Q305), so both follow the marks. Turn and scale are ratios
+            // and stay — the same limit an angled guide has under a
+            // non-uniform rescale.
+            if (layer.Motion is { } motion)
+            {
+                if (motion.PivotX is { } px) motion.PivotX = LayerMotionOps.BoundPivot(px * sx);
+                if (motion.PivotY is { } py) motion.PivotY = LayerMotionOps.BoundPivot(py * sy);
+                ScaleParam(motion.X, sx);
+                ScaleParam(motion.Y, sy);
+            }
         }
 
         foreach (var region in doc.ClipRegions.Values)
@@ -362,6 +374,16 @@ public static class ImageResize
                 double Scaled(double value) =>
                     value >= least && value * mark < least ? least : value * mark;
             }
+    }
+
+    private static void ScaleParam(Effects.EffectParam? param, double s)
+    {
+        if (param is null) return;
+        // Bounded as it is scaled, so a resize cannot push a key past what a
+        // save can write (sensitivity S2).
+        param.Value = LayerMotionOps.Bound(LayerChannel.X, param.Value * s);
+        if (param.Keys is { } keys)
+            foreach (var key in keys) key.Value = LayerMotionOps.Bound(LayerChannel.X, key.Value * s);
     }
 
     private static void ScaleFrame(

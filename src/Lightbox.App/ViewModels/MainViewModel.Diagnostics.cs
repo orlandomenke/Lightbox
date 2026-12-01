@@ -186,6 +186,8 @@ public partial class MainViewModel
         // both of which any structural edit — or its undo — can move. After
         // the scoped-edit return: a stroke commit changes neither.
         NotifyScenePanel();
+        // The Motion docker and the ruler's layer marks project the same record.
+        NotifyLayerMotion();
         BrushTipRegistry.Register(Doc.BrushTips);
         ClipRegionRegistry.Register(Doc.ClipRegions);
         RegisterResources();

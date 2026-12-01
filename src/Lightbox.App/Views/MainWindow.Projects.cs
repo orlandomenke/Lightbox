@@ -594,14 +594,19 @@ public partial class MainWindow
             // item, because "open this drawing" is the same intent whichever
             // application made it. What differs is that a PSD arrives with no
             // path attached, so Save cannot write one back — see
-            // OpenPhotoshopFileAsync.
-            FileTypeFilter = [LightboxFileType, PhotoshopFileType],
+            // OpenPhotoshopFileAsync. Krita files the same (OpenKritaFileAsync).
+            FileTypeFilter = [LightboxFileType, PhotoshopFileType, KritaFileType],
         });
         if (files.Count == 0) return;
 
         if (IsPhotoshopFile(files[0]))
         {
             await OpenPhotoshopFileAsync(files[0]);
+            return;
+        }
+        if (IsKritaFile(files[0]))
+        {
+            await OpenKritaFileAsync(files[0]);
             return;
         }
 

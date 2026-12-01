@@ -206,7 +206,9 @@ public partial class MainViewModel
         {
             hash.Add(layer.Id);
             hash.Add(scene.IsLayerVisible(layer));
-            hash.Add(layer.Opacity);
+            hash.Add(LayerMotionRender.Opacity(layer, frame));
+            // A keyed move changes the picture without changing any drawing (Q305).
+            if (LayerMotionRender.Matrix(layer, frame) is { } placed) hash.Add(placed);
             hash.Add(layer.BlendMode);
             hash.Add(layer.IsAdjustment);
         }
@@ -306,7 +308,8 @@ public partial class MainViewModel
             if (shapes is { Count: 0 }) continue;
             passes.Add(new RenderPass(
                 _cache.Get(frame, scene.Width, scene.Height, celIndex: CurrentFrameIndex),
-                null, layer.Opacity, SceneRenderer.ToSkia(layer.BlendMode),
+                null, LayerMotionRender.Opacity(layer, CurrentFrameIndex), SceneRenderer.ToSkia(layer.BlendMode),
+                Matrix: LayerMotionRender.Matrix(layer, CurrentFrameIndex),
                 Shapes: LayerShapes.Resolve(shapes, _cache, scene.Width, scene.Height, CurrentFrameIndex),
                 Effect: EffectPasses.SelfFilter(layer, CurrentFrameIndex),
                 Style: EffectPasses.SelfStyle(layer, CurrentFrameIndex)));

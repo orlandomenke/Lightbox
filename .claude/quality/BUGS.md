@@ -120,6 +120,9 @@ test for — the two look identical in the file and only one of them belongs.
 Before writing `manual`, the question is whether a test is *impossible* or merely
 *absent*. B78's new guard reads the source rather than driving a file dialog,
 which is a weak test and still far better than none.
+ecovery`. That folder held a run the app had left behind the day before, so the test opened the recovery dialog, and a headless test has no one to answer a modal. It hung only some of the time: other test runs probing the same folder briefly hold its lock, which makes the dead run look alive.
+  - Reading was the lesser half: a test that answered that dialog with Discard would have deleted real unsaved work. CI never saw it, because a runner has no left-behind runs.
+  - Fixed in the test assembly's module initializer, beside the brush store it already redirected: a recovery root per test process, under the temp folder. `CrashRecoveryTests` already used roots of its own and still does. Both tests were red against the artist's folder before the fix, the second because that folder really did hold a run.
 
 ### ai
 
@@ -827,6 +830,9 @@ which is a weak test and still far better than none.
 
 ### project
 
+- [ ] **B508** `P2` `project` A non-finite number in a document file loads, then makes every save throw `evidence: ADocumentWithANonFiniteNumberOpensAndSavesAgain`
+  - **Found by the adversary reviewing layer keys (Q305), 2026-12-01, and older than them.** `"opacity": 1e400` on a layer reads as Infinity under the default `System.Text.Json` options, nothing on load rejects it, and the next save throws `ArgumentException` ("infinity cannot be written as valid JSON") — which `SaveCore` does not catch, so Ctrl+S takes the app down and autosave fails the same way. Measured in a probe: layer opacity, and before that branch's fix every number in a layer's motion block.
+  - **Why it is filed rather than fixed on that branch:** the branch fixed it for the motion block it added (`LayerMotionOps.Sanitize`, run on every read); every other double in the schema is the same hole and a different objective. It gets its own branch next, per the fix-rather-than-file rule. The likely shape: read non-finite numbers as a refusal naming the field (`AllowNamedFloatingPointLiterals` is off, so only overflowing literals get in), and have `SaveCore` catch the writer's `ArgumentException` so a save fails with a sentence rather than a crash.
 - [ ] **B295** `P1` `project` `ids --fix` renumbers both entries of a duplicate filed inside this branch's own range, so the duplicate survives at the new number `evidence: _keeping_spots,cmd_selftest`
 
 - [ ] **B506** `P2` `project` A new document or sheet can take the path of a file kept on disk, and the next save overwrites it `evidence: NewPathsNeverClaimAFileTests, ADocumentKeptOnDiskIsNotOverwrittenByANewOneOfTheSameName, ASheetKeptOnDiskIsNotOverwrittenByANewOneOfTheSameName, APathAnotherEntryAlreadyHoldsIsNotHandedOutAgain, ADocumentsOwnFileIsNotCountedAgainstIt`, RemovingAFolderBringsItsDocumentsHomeBesideAKeptFileNotOverIt, AnUnsavedRootDocumentRenamedOntoAKeptFileLandsBesideIt, ASavedDocumentRefiledIntoAFolderIsWhereTheManifestSays, ARootLevelDocumentRenamesWithoutHanging, WhenEveryNameIsTakenThePathIsRefusedNotSpunOn, AMoveOntoAStrayFileLandsBesideItAndLeavesItAlone`
@@ -3349,6 +3355,9 @@ test reopens the bug.
   - Fix: store project palettes as JSON, ids intact. `.gpl` stays what it is — an interop format for the docker's Import/Export, not a storage format.
   - Mine, from the previous commit. Found by the variant tests rather than by review. Cost: S
 
+- [x] **B509** `P2` `project` App tests read the artist's real recovery folder, and hang on a modal when it holds a left-behind run `evidence: TheSuiteNeverLooksInTheArtistsRecoveryFolder, ALeftBehindRunInTheArtistsFolderIsNotOfferedToATest`
+  - Found 2026-12-01 when a leg of the App suite hung for over an hour on the owner's machine. A heap dump named the test: `StartScreenTests.OfferingTheScreenDoesNothingWhenItIsTurnedOff`, waiting on a task nothing would complete. `OfferStartScreenAsync` asks `RecoverySession.FindLeftBehind` first, and the suite never moved `RecoverySession.DefaultRoot` off the artist's `%LOCALAPPDATA%\Lightbox
+
 - [x] **B495** `P2` `project` testplan.py run: the App complement shard's filter is past the Windows command-line limit, so leg 6 never starts `evidence: EveryLegsCommandsFitAWindowsCommandLine`
   - **Found verifying B491 on the owner's Windows machine, 2026-10-18.** Every other leg passed; App leg 6/6 failed before running a test, with `Win32Exception (206)` from VSTestTask. The complement shard is the conjunction of an exclusion per class every other shard names, and at 32,595 characters it is past the 32,767 a Windows command line can hold once `dotnet test` puts it on vstest.console's. Linux allows about sixty times as much, so CI stayed green and every local Windows run reported a failure that was not a test failure. `testcount.py verify` was handed the same filter on its argv and would have failed next.
   - **Fixed** by carrying the filter in files: `RunConfiguration/TestCaseFilter` in a `leg.runsettings` beside the leg's TRX (measured to select the same tests as `--filter`, at 33,599 characters), and `--filter-file` for the count guard. The partition is untouched — the filters are the same strings, only how they reach the runner changed. The selftest measures every leg's real command lines against the limit and reads each filter back from where the command carries it; it was red at 32,802 characters before the change.
@@ -4193,6 +4202,11 @@ test reopens the bug.
   - Cost: M
 
 ### ui
+
+- [x] **B507** `P1` `ui` A pen press on the title bar crashes the app: BeginMoveDrag throws for a non-primary pointer `evidence: APenThatIsNotThePrimaryPointerStillMovesTheWindow, AMaximisedWindowIsNotDraggedOffItsScreen`
+  - Crash report from the owner, 2026-11-30, build `0.1.0-alpha.147+df485fea`: `InvalidOperationException: BeginMoveDrag Failed`, unhandled, from a dispatcher callback inside `Avalonia.Win32.WindowImpl`. Nothing of ours on the stack, because the throw is in work Avalonia posted.
+  - Avalonia 12.1.1's Win32 `BeginMoveDrag` releases capture and posts the move at `Send` priority; the posted callback sends `SC_MOUSEMOVE` only when `e.Pointer.IsPrimary` and otherwise **throws**. `MainWindow.OnTitleBarPressed` handed it every left press. A pen whose driver also emulates a mouse is two devices, and the second is not primary (the replay harness models the same thing — `InputTraceReplay` makes every pointer after the first non-primary), so a pen press on the bare title bar killed the app.
+  - Fixed: a primary press still uses the system move; any other moves the window itself — capture on the title bar, `Position` follows the pointer in screen pixels, released or capture lost ends it. A maximised window is left where it is (the system move would restore it first, which is more than a crash fix should carry). The headless platform's `BeginMoveDrag` is a no-op, so the throw itself cannot be reproduced in the suite; the tests pin that a non-primary press never reaches it and moves the window instead.
 
 - [x] **B374** `P1` `ui` Dragging a symbol tile onto the canvas does nothing: the press never reaches the handler that starts the drag `evidence: tests/Lightbox.App.Tests/SymbolTileDragTests.cs, PressingASymbolTileArmsTheDragGesture, TheCanvasTakesADroppedSymbolAndPlacesIt`
   - **Where the handler was registered, not what it did.** `OnSymbolTilePressed` was `PointerPressed="OnSymbolTilePressed"` in XAML on the `SymbolTiles` ListBox — a plain bubbling handler, on the ListBox itself. A ListBox's item container marks the press handled on the way back up, so by the time it bubbled that far it was handled and the handler was skipped. It never ran once.

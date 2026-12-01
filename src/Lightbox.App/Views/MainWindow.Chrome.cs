@@ -39,7 +39,80 @@ public partial class MainWindow
         {
             if (node is Button or Menu or MenuItem) return;
         }
-        BeginMoveDrag(e);
+        // B507. Avalonia's Win32 move serves only the primary pointer: for any
+        // other it throws "BeginMoveDrag Failed" from a dispatcher callback,
+        // where nothing can catch it, and the app dies. A pen whose driver also
+        // emulates a mouse is two devices, and the second is not primary — the
+        // owner's tablet press on the title bar.
+        if (e.Pointer.IsPrimary)
+        {
+            BeginMoveDrag(e);
+            return;
+        }
+        // So the pen gets Windows' move loop directly — snapping is the loop's,
+        // not ours. It is modal, so like Avalonia it runs from a post rather
+        // than inside this handler, with the pointer released first.
+        EndTitleDrag();
+        var pointer = e.Pointer;
+        var pressed = this.PointToScreen(e.GetPosition(this));
+        pointer.Capture(null);
+        e.Handled = true;
+        Dispatcher.Post(() =>
+        {
+            var before = (Position, WindowState);
+            if ((SystemMove?.Invoke() ?? SystemWindowMove.Run(this)) && (Position, WindowState) != before) return;
+            // No loop (not Windows, the headless tests), or one that returned
+            // having moved nothing — a pen it never saw as a held button. Move
+            // the window here instead. Maximised has nowhere to be dragged to;
+            // restoring it by hand is the loop's job, not this fallback's.
+            // The pointer is not captured yet: after a plain tap the loop
+            // returns with the pen already up, and a capture taken now would
+            // hold it until its next move — swallowing a tap on the menu. The
+            // first move that still has the button down takes it instead.
+            if (WindowState != WindowState.Normal) return;
+            _titleDrag = (pointer, pressed, Position);
+        }, Avalonia.Threading.DispatcherPriority.Send);
+    }
+
+    /// <summary>A title-bar move this window is doing itself (B507): the
+    /// pointer, where it was pressed on screen, and where the window was.</summary>
+    private (IPointer Pointer, PixelPoint Pressed, PixelPoint Origin)? _titleDrag;
+
+    /// <summary>Windows' own move loop for a non-primary pointer; returns once
+    /// the drag ends, false when there is no loop to run. A seam for the tests,
+    /// whose headless window has none.</summary>
+    internal Func<bool>? SystemMove { get; set; }
+
+    private void OnTitleBarMoved(object? sender, PointerEventArgs e)
+    {
+        if (_titleDrag is not { } drag || !ReferenceEquals(drag.Pointer, e.Pointer)) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            EndTitleDrag();
+            return;
+        }
+        if (!ReferenceEquals(e.Pointer.Captured, TitleBar)) e.Pointer.Capture(TitleBar);
+        var now = this.PointToScreen(e.GetPosition(this));
+        Position = drag.Origin + (now - drag.Pressed);
+        e.Handled = true;
+    }
+
+    private void OnTitleBarReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_titleDrag is not { } drag || !ReferenceEquals(drag.Pointer, e.Pointer)) return;
+        EndTitleDrag();
+        e.Handled = true;
+    }
+
+    private void OnTitleBarCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (_titleDrag is { } drag && ReferenceEquals(drag.Pointer, e.Pointer)) _titleDrag = null;
+    }
+
+    private void EndTitleDrag()
+    {
+        _titleDrag?.Pointer.Capture(null);
+        _titleDrag = null;
     }
 
     private void OnTitleBarDoubleTapped(object? sender, TappedEventArgs e)

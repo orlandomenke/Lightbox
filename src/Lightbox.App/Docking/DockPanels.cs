@@ -28,6 +28,7 @@ public enum DockPanelId
     Scene,
     Effects,
     GameClips,
+    Motion,
 }
 
 /// <summary>Where a panel lives.</summary>
@@ -114,6 +115,12 @@ public static class DockPanels
         // bar needs: two 70 px text buttons, their gaps and the bar's padding,
         // with room left for the path. Absent from every default layout.
         new(DockPanelId.GameClips, "Game clips", MaxExtent: 360, DefaultExtent: 280, MinExtent: 200),
+        // A layer's keyed opacity and transform at the playhead (Q305): six
+        // field rows and a pivot. The floor is the key box, a 52 px label, an
+        // "Ease in-out" box and a value field at its own minimum, with the
+        // padding and a scrollbar (ui-critic: 220 left the ease a sliver).
+        // Absent from every default layout.
+        new(DockPanelId.Motion, "Motion", MaxExtent: 360, DefaultExtent: 280, MinExtent: 250),
     ];
 
     /// <summary>

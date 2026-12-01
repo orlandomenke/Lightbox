@@ -303,7 +303,8 @@ public static class LightboxTools
     }
 
     [McpServerTool(Name = "set_key"), Description(
-        "Make a timeline frame a key on a layer, creating an empty drawing if " +
+        "Make a timeline frame a key DRAWING on a layer (the exposure sheet; " +
+        "to animate opacity or position use set_layer_motion_key), creating an empty drawing if " +
         "that frame is currently a hold, or re-marking the role of the drawing " +
         "already there. Roles are key, breakdown or inbetween. A frameIndex " +
         "past the end of the timeline extends it. Use this to lay out an " +
@@ -315,6 +316,72 @@ public static class LightboxTools
         [Description("key (default), breakdown or inbetween")] string? role = null,
         [Description("Layer id from get_scene; omit for the active layer")] string? layerId = null) =>
         Text("set_key", new { frameIndex, role, layerId }, ct);
+
+    [McpServerTool(Name = "set_layer_motion_key"), Description(
+        "Animate a layer's opacity or transform: key ONE channel on a frame. " +
+        "This never creates or changes a drawing — to mark a drawing on the " +
+        "exposure sheet use set_key. Channels and units: opacity 0-1 (outside " +
+        "is clamped; the reply gives the stored value); x and y an offset in " +
+        "canvas pixels from where the layer is drawn, +x right, +y down; " +
+        "rotation in degrees, clockwise, unbounded (720 = two turns, values " +
+        "interpolate as numbers, so 350 to 10 turns back 340 degrees — key 370 " +
+        "for the short way); scaleX/scaleY a factor (1 = at rest, negative " +
+        "mirrors, 0 is refused). Rotation and scale turn about the layer's " +
+        "pivot; the first rotation or scale key places it on the centre of the " +
+        "drawing at that frame unless set_layer_pivot already did. Channels key " +
+        "independently. Before the first key and after the last a channel holds " +
+        "its value. ease is how this key eases into the next: linear, easeIn, " +
+        "easeOut, easeInOut or hold (keep this value until the next key, then " +
+        "jump); the last key's ease has no effect. Default: linear for " +
+        "opacity, easeInOut otherwise. Frames past the end of the timeline are " +
+        "allowed and kept. One undo step per call.")]
+    public static Task<string> SetLayerMotionKey(
+        [Description("Timeline frame index, 0-based")] int frameIndex,
+        [Description("opacity, x, y, rotation, scaleX or scaleY")] string channel,
+        [Description("The value at that frame, in the channel's units")] double value,
+        CancellationToken ct,
+        [Description("linear, easeIn, easeOut, easeInOut or hold")] string? ease = null,
+        [Description("Layer id from get_scene; omit for the active layer")] string? layerId = null) =>
+        Text("set_layer_motion_key", new { frameIndex, channel, value, ease, layerId }, ct);
+
+    [McpServerTool(Name = "clear_layer_motion_key"), Description(
+        "Remove a layer's opacity/transform key on a frame — one channel, or " +
+        "every channel when channel is omitted. Refused, with the reason, when " +
+        "there is no such key. Clearing a channel's last key returns it to rest " +
+        "(x/y 0, rotation 0, scale 1); for opacity the layer keeps the cleared " +
+        "key's value as its plain opacity. One undo step per call.")]
+    public static Task<string> ClearLayerMotionKey(
+        [Description("Timeline frame index, 0-based")] int frameIndex,
+        CancellationToken ct,
+        [Description("opacity, x, y, rotation, scaleX or scaleY; omit for all")] string? channel = null,
+        [Description("Layer id from get_scene; omit for the active layer")] string? layerId = null) =>
+        Text("clear_layer_motion_key", new { frameIndex, channel, layerId }, ct);
+
+    [McpServerTool(Name = "set_layer_pivot"), Description(
+        "Place the point a layer turns and scales about, in canvas pixels from " +
+        "the top-left, y down. Not keyed: one pivot per layer. On a frame where " +
+        "the layer is turned or scaled, moving the pivot moves the picture; " +
+        "where it is at rest, nothing moves. Until placed (here, or by the first " +
+        "rotation or scale key) it is null. One undo step.")]
+    public static Task<string> SetLayerPivot(
+        [Description("Pivot x, canvas pixels")] double x,
+        [Description("Pivot y, canvas pixels")] double y,
+        CancellationToken ct,
+        [Description("Layer id from get_scene; omit for the active layer")] string? layerId = null) =>
+        Text("set_layer_pivot", new { x, y, layerId }, ct);
+
+    [McpServerTool(Name = "get_layer_motion"), Description(
+        "Read a layer's opacity/transform keys: channels lists only the keyed " +
+        "channels, each with its keys (frame, value, ease); at gives every " +
+        "channel's value at frameIndex, keyed or not (opacity 0-1, x/y and " +
+        "pivot in canvas pixels, rotation in degrees, scale a factor). " +
+        "keyed:false means the layer is drawn where it was drawn on every " +
+        "frame. get_scene marks keyed layers with hasMotion.")]
+    public static Task<string> GetLayerMotion(
+        CancellationToken ct,
+        [Description("Frame to evaluate at, 0-based (default 0)")] int frameIndex = 0,
+        [Description("Layer id from get_scene; omit for the active layer")] string? layerId = null) =>
+        Text("get_layer_motion", new { frameIndex, layerId }, ct);
 
     [McpServerTool(Name = "extend_exposure"), Description(
         "Hold the drawing exposed at a frame one frame longer, on this layer " +
@@ -489,6 +556,63 @@ public static class LightboxTools
     {
         var result = await PipeBridge.CallAsync("render_reference_view", new { viewId }, ct);
         return ImageBlock(result);
+    }
+
+    // ---- the Unity link (docs/DESIGN-unity-link.md) ---------------------------------
+
+    [McpServerTool(Name = "list_game_clips"), Description(
+        "List the sprite animation clips of the Unity game linked to this project: each clip's path " +
+        "inside the game (pass it to open_game_clip exactly as given), name, folder, length in frames, " +
+        "frame rate, and the other clips that show some of the same sprites. The artist links the game " +
+        "in the Game clips docker; no tool can choose a folder, and with no link this says so.")]
+    public static Task<string> ListGameClips(CancellationToken ct) =>
+        Text("list_game_clips", null, ct);
+
+    [McpServerTool(Name = "open_game_clip"), Description(
+        "Open one clip of the linked Unity game in a new document to redraw, and make it the one being " +
+        "worked on (nothing else is closed). Each sprite the clip shows becomes a drawing on the Drawing " +
+        "layer at its exposure, on a canvas lined up by the sprites' pivots, over the game's picture on a " +
+        "locked Placeholder layer that is never exported. Good work: draw on the Drawing layer (or new " +
+        "layers), on-model with the game's picture, inside each sprite's cell (ink past it blocks the " +
+        "write), feet and pivot where the placeholder has them; a frame left empty keeps the game's " +
+        "picture. A sprite other clips also show changes them too. Only clips list_game_clips returns open.")]
+    public static Task<string> OpenGameClip(
+        [Description("The clip's path inside the game, exactly as list_game_clips gives it, e.g. Assets/Hero/Run.anim")] string clip,
+        CancellationToken ct) =>
+        Text("open_game_clip", new { clip }, ct);
+
+    [McpServerTool(Name = "preview_write_back"), Description(
+        "Needs a clip opened with open_game_clip. Checks what writing the current document back into " +
+        "its Unity game would do, writing nothing. Per sprite: status, frames (0-based timeline indices, " +
+        "as get_frame_strokes takes) and why. ready = would be written; notDrawn = still to draw, keeps " +
+        "the game's picture; skipped = cannot be written exactly and is left alone; blocking the whole " +
+        "write: stale (changed in Unity since it was opened), conflict (one sprite shown on several frames " +
+        "with different drawings), overflow (ink past the cell, sizes in inkPastCell). sharedWith names " +
+        "other clips a ready sprite also changes: tell the artist before they write. The picture has one " +
+        "row per drawn or blocking sprite, blocking rows first, as listed in pictured: the game's cell " +
+        "left, the redraw right, the pivot marked, small cells enlarged by whole pixels; up to 11 rows. " +
+        "Only the artist writes, with File > Write back to game.")]
+    public static async Task<IEnumerable<ContentBlock>> PreviewWriteBack(
+        CancellationToken ct,
+        [Description("Leave false unless the artist asked for cut-off ink: true turns ink past a cell from a blocking problem into silent cropping (reported as inkWillBeCut).")] bool clipOverflow = false)
+    {
+        var result = await PipeBridge.CallAsync("preview_write_back", new { clipOverflow }, ct);
+        var hasImage = result.ValueKind == JsonValueKind.Object
+                       && result.TryGetProperty("pngBase64", out var png) && png.ValueKind == JsonValueKind.String;
+        return hasImage ? [new TextContentBlock { Text = ReportWithoutImage(result) }, ImageBlock(result)]
+                        : [new TextContentBlock { Text = result.GetRawText() }];
+    }
+
+    /// <summary>
+    /// The report as text with the picture taken out: it travels once, as the
+    /// image block. Left in, the base64 would be sent a second time as text —
+    /// where an image costs a few hundred tokens, its base64 costs thousands.
+    /// </summary>
+    internal static string ReportWithoutImage(JsonElement result)
+    {
+        var node = JsonNode.Parse(result.GetRawText())!.AsObject();
+        node.Remove("pngBase64");
+        return node.ToJsonString();
     }
 
     /// <summary>

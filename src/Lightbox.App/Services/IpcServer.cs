@@ -107,7 +107,7 @@ public sealed class IpcServer : IAsyncDisposable
                         // the process. Pending I/O may pin this server; the
                         // server holds nothing strongly.
                         response = _dispatcher.TryGetTarget(out var dispatcher)
-                            ? await dispatcher.InvokeAsync(() => _api.Handle(request))
+                            ? await dispatcher.InvokeAsync(() => _api.HandleAsync(request))
                             : IpcProtocol.Response.Fail("The document this server belonged to is gone.");
                     }
                     catch (JsonException e)

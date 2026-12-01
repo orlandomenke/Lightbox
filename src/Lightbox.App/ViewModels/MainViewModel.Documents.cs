@@ -659,6 +659,36 @@ public partial class MainViewModel
         return true;
     }
 
+    /// <summary>
+    /// Read something that is not a Lightbox document — a Krita file — on a
+    /// worker, under the same cover as <see cref="OpenDocumentFileAsync"/>: the
+    /// "opening" tab, the covered canvas and no edits until it arrives (Q229).
+    /// Exceptions from <paramref name="read"/> reach the caller, which knows how
+    /// to explain its own format's refusals.
+    /// </summary>
+    /// <remarks>
+    /// Without the cover the old document stays live for the seconds an
+    /// animation takes to read, and an edit racing the switch is the thing Q229
+    /// ruled out (ui-critic, on the Krita importer's review).
+    /// </remarks>
+    public async Task<T> ReadWhileOpeningAsync<T>(string title, string path, Func<T> read)
+    {
+        var opening = new OpeningDocument(title, path);
+        OpeningDocuments.Add(opening);
+        OnPropertyChanged(nameof(IsOpeningDocument));
+        OnPropertyChanged(nameof(OpeningTitle));
+        try
+        {
+            return await Task.Run(read);
+        }
+        finally
+        {
+            OpeningDocuments.Remove(opening);
+            OnPropertyChanged(nameof(IsOpeningDocument));
+            OnPropertyChanged(nameof(OpeningTitle));
+        }
+    }
+
     // ---- crash recovery (B394) ----------------------------------------------------
 
     /// <summary>Every open document the recovery copies cover, as they need to see it.</summary>
@@ -1217,7 +1247,8 @@ public partial class MainViewModel
             if (shapes is { Count: 0 }) continue;
             passes.Add(new RenderPass(
                 _cache.Get(exposed, width, height, celIndex: CurrentFrameIndex),
-                null, b.Layer.Opacity, SceneRenderer.ToSkia(b.Layer.BlendMode),
+                null, LayerMotionRender.Opacity(b.Layer, CurrentFrameIndex), SceneRenderer.ToSkia(b.Layer.BlendMode),
+                Matrix: LayerMotionRender.Matrix(b.Layer, CurrentFrameIndex),
                 Shapes: LayerShapes.Resolve(shapes, _cache, width, height, CurrentFrameIndex),
                 Effect: EffectPasses.SelfFilter(b.Layer, CurrentFrameIndex),
                 Style: EffectPasses.SelfStyle(b.Layer, CurrentFrameIndex)));
@@ -1787,8 +1818,9 @@ public partial class MainViewModel
             var shapes = LayerShapes.For(scene, layerIndex, frameIndex);
             if (shapes is { Count: 0 }) continue;
             passes.Add(new RenderPass(
-                _cache.Get(frame, scene.Width, scene.Height, celIndex: frameIndex), null, layer.Opacity,
+                _cache.Get(frame, scene.Width, scene.Height, celIndex: frameIndex), null, LayerMotionRender.Opacity(layer, frameIndex),
                 SceneRenderer.ToSkia(layer.BlendMode),
+                Matrix: LayerMotionRender.Matrix(layer, frameIndex),
                 Shapes: LayerShapes.Resolve(shapes, _cache, scene.Width, scene.Height, frameIndex),
                 Effect: EffectPasses.SelfFilter(layer, frameIndex),
                 Style: EffectPasses.SelfStyle(layer, frameIndex)));

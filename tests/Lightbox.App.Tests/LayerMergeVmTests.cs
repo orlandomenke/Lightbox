@@ -242,4 +242,48 @@ public class LayerMergeVmTests
         Assert.Equal(2, vm.Doc.Scene.Layers.Count); // nothing merged
         Assert.Contains("locked", vm.AiStatus);
     }
+
+    // ---- keyed layers (Q305) ----------------------------------------------------
+
+    [AvaloniaFact]
+    public void MergingALayerMovedByItsKeysOntoOneAtRestIsRefusedAndChangesNothing()
+    {
+        // The merged drawings have one placement; the pair had two. Baking one
+        // frame's would put every other frame in the wrong place.
+        var vm = TwoDrawnLayers();
+        LayerMotionOps.SetKey(vm.Doc.Scene.Layers[1], LayerChannel.X, 0, 50);
+
+        vm.MergeActiveLayerDownCommand.Execute(null);
+
+        Assert.Equal(2, vm.Doc.Scene.Layers.Count);
+        Assert.Contains("keys", vm.AiStatus);
+    }
+
+    [AvaloniaFact]
+    public void MergingALayerWhoseOpacityIsKeyedIsRefused()
+    {
+        var vm = TwoDrawnLayers();
+        LayerMotionOps.SetKey(vm.Doc.Scene.Layers[1], LayerChannel.Opacity, 0, 0.5);
+
+        vm.MergeActiveLayerDownCommand.Execute(null);
+
+        Assert.Equal(2, vm.Doc.Scene.Layers.Count);
+    }
+
+    [AvaloniaFact]
+    public void TwoLayersMovedTheSameWayMergeAndTheMergeKeepsTheMove()
+    {
+        var vm = TwoDrawnLayers();
+        foreach (var layer in vm.Doc.Scene.Layers)
+        {
+            LayerMotionOps.SetKey(layer, LayerChannel.X, 0, 50);
+            LayerMotionOps.SetKey(layer, LayerChannel.Rotation, 3, 10);
+        }
+
+        vm.MergeActiveLayerDownCommand.Execute(null);
+
+        var merged = Assert.Single(vm.Doc.Scene.Layers);
+        Assert.Equal(50, LayerMotionOps.At(merged, 0).X);
+        Assert.Equal(10, LayerMotionOps.At(merged, 3).RotationDeg);
+    }
 }

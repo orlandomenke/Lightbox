@@ -207,7 +207,22 @@ selected**: each opens as its own document named after the clip, inside the
 project when one is open. A clip that cannot open is named with the reason;
 the others still open.
 
-*Planned:* asking for clips and previews through an agent (the MCP tools).
+An agent connected over MCP (see *Working with an agent* in the AI section) can
+do the same three things you can short of writing: `list_game_clips` lists the
+linked game's clips, `open_game_clip` opens one as the document it is working
+on, and `preview_write_back` returns the check described below without writing
+anything: every sprite's status and reason, and a picture with a row per drawn
+or blocking sprite (blocking ones first, up to eleven), the game's cell on the
+left and the redraw on the right with the pivot marked, small cells enlarged by
+whole pixels. When a sprite it would write is also shown by other clips, it
+says so, because writing changes those clips as well. Linking a game is also
+what lets a connected agent see it: once linked, the agent can open any sprite
+clip in that game and is shown the game's own pictures, which go to whichever
+AI provider the agent uses — worth knowing before you link art under an NDA. It works only on the game you linked: it
+cannot choose a folder, and it can open only a clip the panel would list. It is
+told the game's name, never where on your computer it is. **Writing back is
+yours**: there is no tool that writes to the game, so an agent's redraw reaches
+the game only when you press **Write** in the window below.
 
 A clip opens with the game's own sprites on a locked, dimmed **Placeholder**
 layer that is never exported, and an empty **Drawing** layer above it, timed the
