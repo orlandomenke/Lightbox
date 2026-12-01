@@ -835,6 +835,8 @@ Not built. Listed so the gap is visible rather than implied.
 
 **Animation**
 - A pose library, and reusable animation cycles
+- Keying a layer by dragging it on the canvas, and fill, shapes, text and
+  transforms that follow a layer's keys (brushes already do)
 
 **Interop**
 - PSD export ([opening a PSD](10-saving-and-recovery.md#opening-a-photoshop-file) already works)

@@ -129,7 +129,8 @@ sealed class ReferenceViewImages(FrameBitmapCache frames)
             if (shapes is { Count: 0 }) continue;
             passes.Add(new RenderPass(
                 frames.Get(frame, view.Width, view.Height), null,
-                layer.Opacity, SceneRenderer.ToSkia(layer.BlendMode),
+                LayerMotionRender.Opacity(layer, 0), SceneRenderer.ToSkia(layer.BlendMode),
+                Matrix: LayerMotionRender.Matrix(layer, 0),
                 Shapes: LayerShapes.Resolve(shapes, frames, view.Width, view.Height),
                 Effect: EffectPasses.SelfFilter(layer, 0),
                 Style: EffectPasses.SelfStyle(layer, 0)));

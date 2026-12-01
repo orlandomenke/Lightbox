@@ -68,7 +68,7 @@ public sealed class TimelineRuler : Control
         AffectsMeasure<TimelineRuler>(ExtentProperty, CellWidthProperty, LeadingInsetProperty);
         AffectsRender<TimelineRuler>(
             MaxFrameProperty, CurrentFrameProperty, RangeStartProperty, RangeEndProperty, MarkersProperty,
-            CameraKeyedProperty, PoseKeyedProperty);
+            CameraKeyedProperty, PoseKeyedProperty, LayerKeyedProperty);
     }
 
     public bool IsScrubbing
@@ -126,6 +126,16 @@ public sealed class TimelineRuler : Control
         set => SetValue(CameraKeyedProperty, value);
     }
 
+    /// <summary>The active layer's opacity and transform keys (Q305), a third mark beside the two above.</summary>
+    public static readonly StyledProperty<IReadOnlySet<int>?> LayerKeyedProperty =
+        AvaloniaProperty.Register<TimelineRuler, IReadOnlySet<int>?>(nameof(LayerKeyed));
+
+    public IReadOnlySet<int>? LayerKeyed
+    {
+        get => GetValue(LayerKeyedProperty);
+        set => SetValue(LayerKeyedProperty, value);
+    }
+
     public static readonly StyledProperty<IReadOnlySet<int>?> PoseKeyedProperty =
         AvaloniaProperty.Register<TimelineRuler, IReadOnlySet<int>?>(nameof(PoseKeyed));
 
@@ -151,6 +161,9 @@ public sealed class TimelineRuler : Control
     // for are recognisably the same thing.
     private static readonly IBrush CameraKeyBrush = new SolidColorBrush(TrackView.CameraColour);
     private static readonly IBrush PoseKeyBrush = new SolidColorBrush(Color.Parse("#7EC8E3"));
+    // A layer's own keys (Q305): the palette's magenta, the hue the reference
+    // gives a layer's key dots (ui-critic) — read with the chrome below.
+    private IBrush LayerKeyBrush = Brushes.Transparent;
 
     /// <summary>How wide a mark is, and how far in from the cell's edge it sits.</summary>
     private const double MarkSize = 3;
@@ -192,6 +205,7 @@ public sealed class TimelineRuler : Control
         VirtualNumberBrush = Faded(0x60);
         HandleGhostBrush = Faded(0xB0);
         TickBrush = new SolidColorBrush(ThemeColour.Hairline(this, 0x30));
+        LayerKeyBrush = new SolidColorBrush(ThemeColour.Of(this, "AccentMagentaBrush", Color.Parse("#D946FF")));
     }
     private static readonly IBrush LoopBarBrush = new SolidColorBrush(Color.Parse("#3d6b3f"));
 
@@ -269,9 +283,11 @@ public sealed class TimelineRuler : Control
             // when a frame carries both.
             var camera = CameraKeyed?.Contains(i) == true;
             var pose = PoseKeyed?.Contains(i) == true;
-            if (camera || pose)
+            var layerKey = LayerKeyed?.Contains(i) == true;
+            if (camera || pose || layerKey)
             {
-                var width = (camera ? MarkSize : 0) + (pose ? MarkSize : 0) + (camera && pose ? 1 : 0);
+                var count = (camera ? 1 : 0) + (pose ? 1 : 0) + (layerKey ? 1 : 0);
+                var width = count * MarkSize + (count - 1);
                 var markX = x + (CellWidth - 2 - width) / 2;
                 if (camera)
                 {
@@ -281,6 +297,11 @@ public sealed class TimelineRuler : Control
                 if (pose)
                 {
                     context.FillRectangle(PoseKeyBrush, new Rect(markX, h - MarkSize, MarkSize, MarkSize));
+                    markX += MarkSize + 1;
+                }
+                if (layerKey)
+                {
+                    context.FillRectangle(LayerKeyBrush, new Rect(markX, h - MarkSize, MarkSize, MarkSize));
                 }
             }
         }

@@ -1247,7 +1247,8 @@ public partial class MainViewModel
             if (shapes is { Count: 0 }) continue;
             passes.Add(new RenderPass(
                 _cache.Get(exposed, width, height, celIndex: CurrentFrameIndex),
-                null, b.Layer.Opacity, SceneRenderer.ToSkia(b.Layer.BlendMode),
+                null, LayerMotionRender.Opacity(b.Layer, CurrentFrameIndex), SceneRenderer.ToSkia(b.Layer.BlendMode),
+                Matrix: LayerMotionRender.Matrix(b.Layer, CurrentFrameIndex),
                 Shapes: LayerShapes.Resolve(shapes, _cache, width, height, CurrentFrameIndex),
                 Effect: EffectPasses.SelfFilter(b.Layer, CurrentFrameIndex),
                 Style: EffectPasses.SelfStyle(b.Layer, CurrentFrameIndex)));
@@ -1817,8 +1818,9 @@ public partial class MainViewModel
             var shapes = LayerShapes.For(scene, layerIndex, frameIndex);
             if (shapes is { Count: 0 }) continue;
             passes.Add(new RenderPass(
-                _cache.Get(frame, scene.Width, scene.Height, celIndex: frameIndex), null, layer.Opacity,
+                _cache.Get(frame, scene.Width, scene.Height, celIndex: frameIndex), null, LayerMotionRender.Opacity(layer, frameIndex),
                 SceneRenderer.ToSkia(layer.BlendMode),
+                Matrix: LayerMotionRender.Matrix(layer, frameIndex),
                 Shapes: LayerShapes.Resolve(shapes, _cache, scene.Width, scene.Height, frameIndex),
                 Effect: EffectPasses.SelfFilter(layer, frameIndex),
                 Style: EffectPasses.SelfStyle(layer, frameIndex)));

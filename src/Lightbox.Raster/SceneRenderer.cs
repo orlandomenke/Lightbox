@@ -167,7 +167,8 @@ public sealed record PassShape(
     SKBitmap? Carve = null, bool CarveInverted = false,
     IReadOnlyList<PassShape>? Or = null,
     StrokeOverlay? Live = null,
-    SKBitmap? CarveScratch = null, bool CarveScratchErases = false);
+    SKBitmap? CarveScratch = null, bool CarveScratchErases = false,
+    SKMatrix? Matrix = null);
 
 /// <param name="Shapes">
 /// Alpha shapes carving this pass — a layer mask, a clipping base — or null
@@ -670,6 +671,22 @@ public static class SceneRenderer
     {
         foreach (var shape in shapes)
         {
+            // A union places each member itself (DrawCoverage); any other shape
+            // that its layer's keys draw elsewhere (Q305) is placed here.
+            var placed = shape.Or is null && shape.Carve is null && shape.Matrix is not null;
+            if (placed)
+            {
+                canvas.Save();
+                canvas.Concat(shape.Matrix!.Value);
+            }
+            ApplyShape(canvas, shape);
+            if (placed) canvas.Restore();
+        }
+    }
+
+    private static void ApplyShape(SKCanvas canvas, PassShape shape)
+    {
+        {
             using var carve = new SKPaint
             {
                 BlendMode = shape.Inverted ? SKBlendMode.DstOut : SKBlendMode.DstIn,
@@ -687,7 +704,7 @@ public static class SceneRenderer
                     for (var i = 0; i < members.Count; i++) DrawCoverage(canvas, members[i]);
                 }
                 canvas.Restore();
-                continue;
+                return;
             }
             if (shape.Live is { } live)
             {
@@ -699,12 +716,30 @@ public static class SceneRenderer
                 using var livePaint = StrokePaint(live);
                 DrawStroke(canvas, shape.Mask, live, livePaint);
                 canvas.Restore();
-                continue;
+                return;
             }
             if (shape.Scratch is null)
             {
+                if (shape.Matrix is null)
+                {
+                    DrawLayer(canvas, shape.Mask, carve);
+                    return;
+                }
+                // Placed by its layer's keys (Q305), the mask no longer covers
+                // the whole pass, and a carve drawn directly only reaches where
+                // its bitmap lands — the strip the move uncovered would keep
+                // its pixels. That strip is cleared first, under a clip, which
+                // needs no offscreen (leak-hunter: a group here was a
+                // clip-sized layer per placed shape per publish).
+                if (!shape.Inverted)
+                {
+                    canvas.Save();
+                    canvas.ClipRect(new SKRect(0, 0, shape.Mask.Width, shape.Mask.Height), SKClipOperation.Difference);
+                    canvas.Clear(SKColors.Transparent);
+                    canvas.Restore();
+                }
                 DrawLayer(canvas, shape.Mask, carve);
-                continue;
+                return;
             }
             // A mask being painted: the committed coverage and the dabs in
             // flight are one shape, so they group before the carve — the
@@ -722,6 +757,19 @@ public static class SceneRenderer
 
     /// <summary>One member's coverage, added to the union being built: its render, carved by its own mask.</summary>
     private static void DrawCoverage(SKCanvas canvas, PassShape member)
+    {
+        if (member.Matrix is { } placed)
+        {
+            canvas.Save();
+            canvas.Concat(placed);
+            DrawCoverageAt(canvas, member);
+            canvas.Restore();
+            return;
+        }
+        DrawCoverageAt(canvas, member);
+    }
+
+    private static void DrawCoverageAt(SKCanvas canvas, PassShape member)
     {
         if (member.Carve is null && member.Live is null)
         {

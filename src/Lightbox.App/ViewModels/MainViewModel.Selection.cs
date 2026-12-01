@@ -591,15 +591,19 @@ public partial class MainViewModel
             : [.. c.Select(pt => pt with { X = pt.X + dx, Y = pt.Y + dy })])];
     }
 
-    private (string Id, ClipRegion Region)? PrepareClipForSelection()
+    /// <param name="onto">
+    /// The placement of a layer its keys have moved (Q305): the stroke is
+    /// recorded in that layer's space, so its clip has to be too.
+    /// </param>
+    private (string Id, ClipRegion Region)? PrepareClipForSelection(LayerPlacement? onto = null)
     {
         if (!HasSelection) return null;
         var region = new ClipRegion
         {
             // The selection is kept as a surface mask, because that is what it
             // is; a clip region is part of the record, so it crosses here.
-            Contours = ToDocument(_selectionContours),
-            Feather = SelectionFeather,
+            Contours = OntoLayer(ToDocument(_selectionContours), onto),
+            Feather = onto is { } p ? SelectionFeather / FeatherScale(p) : SelectionFeather,
         };
         return (RegisterClip(region), region);
     }

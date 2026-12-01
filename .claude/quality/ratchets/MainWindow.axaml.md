@@ -1,6 +1,6 @@
 # src/Lightbox.App/Views/MainWindow.axaml
 
-budget: 4443
+budget: 4450
 
 ## Why it is here despite being XAML
 
@@ -363,3 +363,7 @@ leaves a number nobody can account for. So every reason above stays, and
   shape as the Effects docker beside it. The panel itself is its own
   `GameClipsPanel.axaml` on `GameClipsViewModel`; +6 over step 4, the size of
   the registration.
+- **→ 4,450** (2026-12-01): the *Motion* docker (Q305) — the same six lines of
+  registration the Game clips docker took (a two-line checkbox, a four-line
+  host), plus one line on the timeline ruler binding the active layer's key
+  marks. The panel is its own `MotionPanel.axaml` on `MotionPanelViewModel`.

@@ -55,6 +55,7 @@ public partial class MainViewModel
 
     public void BeginGradient(double x, double y)
     {
+        if (RefusedOnMovedLayer("The gradient")) return;
         if (ActiveTool != ToolId.Gradient || IsPlaying) return;
         if (!CanEdit(ActiveLayer, "fill on it")) return;
         // A brand-new document has no gradients, and telling someone who just
