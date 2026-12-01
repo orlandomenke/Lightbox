@@ -140,9 +140,10 @@ public partial class MainViewModel
     /// touched — only where and how strongly they are drawn — so no frame's
     /// content is invalidated; the pass specs carry the new placement.
     /// </summary>
-    internal void EditLayerMotion(Layer layer, string label, Action<Layer> edit)
+    /// <returns>False when the layer refuses edits (locked, or another reason <c>CanEdit</c> gives).</returns>
+    internal bool EditLayerMotion(Layer layer, string label, Action<Layer> edit)
     {
-        if (!CanEdit(layer, "key it")) return;
+        if (!CanEdit(layer, "key it")) return false;
         var id = layer.Id;
         _editor.Perform(doc =>
         {
@@ -150,6 +151,7 @@ public partial class MainViewModel
         }, label: label, frameContentUnchanged: true);
         NotifyLayerMotion();
         PublishSnapshot();
+        return true;
     }
 
     /// <summary>Key every channel of the active layer at the playhead, at the values it shows there.</summary>

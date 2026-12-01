@@ -316,6 +316,55 @@ public static class LightboxTools
         [Description("Layer id from get_scene; omit for the active layer")] string? layerId = null) =>
         Text("set_key", new { frameIndex, role, layerId }, ct);
 
+    [McpServerTool(Name = "set_layer_key"), Description(
+        "Key one channel of a layer's opacity or transform on a frame: opacity " +
+        "(0-1), x and y (canvas pixels, an offset), rotation (degrees, clockwise, " +
+        "about the pivot) or scaleX/scaleY (a factor, 1 = at rest, about the " +
+        "pivot). Channels key independently — keying x pins nothing else. The " +
+        "ease is how this key eases into the next: linear, easeIn, easeOut, " +
+        "easeInOut (default) or hold. The drawings are not changed, only where " +
+        "and how strongly the layer is drawn. One undo step.")]
+    public static Task<string> SetLayerKey(
+        [Description("Timeline frame index, 0-based")] int frameIndex,
+        [Description("opacity, x, y, rotation, scaleX or scaleY")] string channel,
+        [Description("The value at that frame, in the channel's units")] double value,
+        CancellationToken ct,
+        [Description("linear, easeIn, easeOut, easeInOut or hold")] string? ease = null,
+        [Description("Layer id from get_scene; omit for the active layer")] string? layerId = null) =>
+        Text("set_layer_key", new { frameIndex, channel, value, ease, layerId }, ct);
+
+    [McpServerTool(Name = "clear_layer_key"), Description(
+        "Remove a layer's opacity/transform key on a frame — one channel, or " +
+        "every channel when channel is omitted. Refused, with the reason, when " +
+        "there is no such key. Clearing the last opacity key keeps the value it " +
+        "had as the layer's opacity. One undo step.")]
+    public static Task<string> ClearLayerKey(
+        [Description("Timeline frame index, 0-based")] int frameIndex,
+        CancellationToken ct,
+        [Description("opacity, x, y, rotation, scaleX or scaleY; omit for all")] string? channel = null,
+        [Description("Layer id from get_scene; omit for the active layer")] string? layerId = null) =>
+        Text("clear_layer_key", new { frameIndex, channel, layerId }, ct);
+
+    [McpServerTool(Name = "set_layer_pivot"), Description(
+        "Place the point a layer turns and scales about, in canvas pixels. Not " +
+        "keyed: one pivot per layer. One undo step.")]
+    public static Task<string> SetLayerPivot(
+        [Description("Pivot x, canvas pixels")] double x,
+        [Description("Pivot y, canvas pixels")] double y,
+        CancellationToken ct,
+        [Description("Layer id from get_scene; omit for the active layer")] string? layerId = null) =>
+        Text("set_layer_pivot", new { x, y, layerId }, ct);
+
+    [McpServerTool(Name = "get_layer_motion"), Description(
+        "Read a layer's opacity/transform keys — every keyed channel with its " +
+        "keys and eases, the pivot — and the evaluated values at frameIndex. " +
+        "keyed:false means the layer is drawn where it was drawn on every frame.")]
+    public static Task<string> GetLayerMotion(
+        CancellationToken ct,
+        [Description("Frame to evaluate at, 0-based (default 0)")] int frameIndex = 0,
+        [Description("Layer id from get_scene; omit for the active layer")] string? layerId = null) =>
+        Text("get_layer_motion", new { frameIndex, layerId }, ct);
+
     [McpServerTool(Name = "extend_exposure"), Description(
         "Hold the drawing exposed at a frame one frame longer, on this layer " +
         "only — the rest of the layer shifts right, other layers are untouched " +
