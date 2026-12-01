@@ -1,6 +1,6 @@
 # Linking a Unity project — open a game's clips, redraw them, write them back
 
-Status: **steps 1–4 and 5a built** (read, open, write-back core, the dialog, the project link and clips docker); the MCP tools are not. Decisions: Q300, Q301. Pillar 5 (one-click export to
+Status: **built** — steps 1–5: read, open, write-back core, the dialog, the project link and clips docker, and the MCP tools (`list_game_clips`, `open_game_clip`, `preview_write_back`). Decisions: Q300, Q301. Pillar 5 (one-click export to
 game engines) gains its first *inbound* half.
 
 ## The job
@@ -332,6 +332,42 @@ the build settled:
 - **MCP is its own branch.** It touches the agent surface, which charter gate
   G12 sends to the ai-engineer and art-director pair, and the docker does not
   depend on it.
+
+**Built 2026-11-30 (step 5b): the MCP tools.** Three ops on the app side
+(`IpcDocumentApi.GameLink.cs`), three tools on the server side.
+
+- **No folder argument (S2).** The game is the link the artist made in the
+  docker; with none, the tools say where to make it. A clip is named by its
+  path inside the game and **matched against the scan's list**, never resolved
+  as a path — `../`, a drive path, a share or a PNG are simply not on the list.
+- **Named, not located.** The game's folder is under the artist's user
+  directory and an agent's replies go to a model provider, so the folder is
+  taken out of every string that leaves: the list carries the game's folder
+  *name*, and messages from the scan, the import and the plan are scrubbed —
+  of the link as the request found it, since the link is per project and the
+  artist may open another one while a plan is under way.
+- **The preview is the dialog's plan**, the same `GameLinkWriteBack.Plan` over
+  the same `FolderProblem` check (moved out of the dialog to be shared), and a
+  picture: one row per written or blocking sprite, game cell left, new cell
+  right, on a checkerboard; small cells enlarged by whole pixels so pixel art
+  stays crisp; cells within twice each other's size share one scale, so a
+  redraw that grew shows as bigger; the pivot is marked on both sides, so a
+  foot that slid shows. A blocked sprite pictures the artist's redraw
+  (`GameWriteBackCell.Drawn`), not the game's cell twice, and blocking rows
+  come first. At most eleven rows — 1,504 pixels, under the long edge a
+  client scales down to, past which the whole-pixel enlargement would be
+  resampled away; the report lists every sprite. The preview plans a copy of
+  the document taken on the UI thread, so drawing on during it cannot tear
+  it. The picture
+  travels once, as the image block — the text block has it removed, since its
+  base64 as text would cost many times what the image does.
+- **No write tool**, by test: no tool name contains *write* but the preview.
+- **Off the UI thread.** The IPC door was synchronous on the UI thread; a scan
+  of a real game there would freeze the app for an agent. `HandleAsync` lets
+  these ops await the scan and the import on the pool, as the docker does;
+  every other op answers through it unchanged. An agent's open holds the
+  docker's one-at-a-time gate, so the two never pull the list from under each
+  other.
 
 ## What is deliberately not in this
 

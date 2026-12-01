@@ -164,19 +164,7 @@ public partial class GameWriteBackDialog : Window
         BackupDirectory = BackupDirectory,
     };
 
-    /// <summary>Why <paramref name="root"/> cannot be the clip's project, or null.</summary>
-    private static string? FolderProblem(string root, Doc doc)
-    {
-        if (doc.GameSource is not { } source) return "This document was not opened from a game clip.";
-        var clip = Path.GetFileName(source.Clip);
-        if (root.Length == 0) return $"Choose the Unity project {clip} was opened from.";
-        if (GameFolder.Problem(root) is { } refused) return refused;   // before any look at the folder (Q303)
-        if (!Directory.Exists(root) || !UnityProjectScanner.LooksLikeUnityProject(root))
-            return $"That folder is not a Unity project. Choose the one {clip} was opened from.";
-        if (UnityProjectScanner.Inside(root, source.Clip) is not { } full || !File.Exists(full))
-            return $"That project has no {source.Clip}. Choose the one {clip} was opened from.";
-        return null;
-    }
+    private static string? FolderProblem(string root, Doc doc) => GameLinkWriteBack.FolderProblem(root, doc);
 
     private void Show(int generation, GameWriteBackPlan? plan, List<GameWriteBackSheet> sheets, string? problem)
     {

@@ -700,6 +700,7 @@ the Match lines mode the way you would correct your own clicks.
 | Tool | What it does |
 | --- | --- |
 | `render_match_pieces` | A picture of the two keys of a gap side by side, every line cut into the same pieces the Match lines mode shows and numbered — A1, A2… on the left, B1, B2… on the right. Both panels share one crop, the other key is drawn faintly underneath, and lines already matched share a colour. The text beside it lists each piece's box and length and the gap's existing matches. |
+| `list_game_clips`, `open_game_clip`, `preview_write_back` | A linked Unity game's clips, opening one to redraw, and the write-back check with a before-and-after picture — all of it except the write itself, which stays yours. See *Writing a clip back into the game*. |
 | `set_line_matches` | The agent's answer, by number: `{"a":["A3"],"b":["B5","B6"]}` per match, optionally `"solid": true` or `false`. Saved as one undo step, and the gap's inbetweens are redrawn from the matches, exactly as your clicks would. The reply names the pieces it left out. |
 
 The agent never writes a coordinate. It names numbers it can see on the

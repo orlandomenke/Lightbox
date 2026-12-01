@@ -77,8 +77,9 @@ public static partial class GameLinkWriteBack
         {
             var name = record.Name ?? (record.Texture is null ? "a blank key" : $"sprite {record.Sprite}");
             GameWriteBackCell Make(GameWriteBackStatus status, string? reason, SKRectI rect = default, string? tex = null,
-                IReadOnlyList<string>? shared = null, byte[]? px = null, (int, int, int, int) over = default) =>
-                new(name, record.Sprite, tex ?? record.TexturePath, rect, starts, status, reason, shared ?? [], px, over);
+                IReadOnlyList<string>? shared = null, byte[]? px = null, (int, int, int, int) over = default, byte[]? drawn = null) =>
+                new(name, record.Sprite, tex ?? record.TexturePath, rect, starts, status, reason, shared ?? [], px, over,
+                    Drawn: drawn ?? px, Pivot: record.Pivot is { Length: 2 } pv ? [.. pv] : null);
 
             if (record.Texture is null)
             {
@@ -136,9 +137,9 @@ public static partial class GameLinkWriteBack
             if (conflict)
                 cells.Add(Make(GameWriteBackStatus.Conflict,
                     $"it shows on frames {string.Join(", ", starts.Select(x => x + 1))} with different drawings, and one cell holds one drawing",
-                    rect, res.TexturePath, shared, over: over));
+                    rect, res.TexturePath, shared, over: over, drawn: pixels));
             else if (hasOverflow && !options.ClipOverflow)
-                cells.Add(Make(GameWriteBackStatus.Overflow, $"{name} draws {OverflowText(over)}", rect, res.TexturePath, shared, over: over));
+                cells.Add(Make(GameWriteBackStatus.Overflow, $"{name} draws {OverflowText(over)}", rect, res.TexturePath, shared, over: over, drawn: pixels));
             else if (empty)
                 cells.Add(Make(GameWriteBackStatus.NotDrawn, "nothing is drawn for it yet; the game keeps its sprite", rect, res.TexturePath, shared, over: over));
             else

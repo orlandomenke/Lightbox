@@ -204,7 +204,7 @@ public sealed partial class GameClipsViewModel : ObservableObject
             : $"{Count(index.Clips.Count, "sprite clip")} in {Count(Groups.Count, "folder")}. Tick the ones to redraw and open them." + problems;
     }
 
-    private static string Name(UnityClipEntry c) =>
+    internal static string Name(UnityClipEntry c) =>
         string.IsNullOrWhiteSpace(c.Clip.Name) ? Path.GetFileNameWithoutExtension(c.RelativePath) : c.Clip.Name;
 
     private static GameClipRow Row(UnityProjectIndex index, UnityClipEntry c)
@@ -256,10 +256,9 @@ public sealed partial class GameClipsViewModel : ObservableObject
             {
                 try
                 {
-                    var result = await Task.Run(() => UnityClipImport.Open(index, row.Entry));
-                    Open(row.Name, result.Document);
+                    var noted = await OpenClip(index, row.Entry, row.Name);
                     opened.Add(row.Name);
-                    notes.AddRange(result.Notes.Take(2).Select(n => $"{row.Name}: {n}"));
+                    notes.AddRange(noted.Take(2).Select(n => $"{row.Name}: {n}"));
                     row.IsSelected = false;
                 }
                 catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException
@@ -279,6 +278,49 @@ public sealed partial class GameClipsViewModel : ObservableObject
         if (failed.Count > 0) said.Add($"Could not open {string.Join("; ", failed)}.");
         said.AddRange(notes.Take(4));
         Status = string.Join(" ", said);
+    }
+
+    /// <summary>
+    /// Opens one clip of <paramref name="index"/> as a document — the docker's
+    /// path and the agent's alike (open_game_clip). Throws what the import
+    /// throws; returns what it noted.
+    /// </summary>
+    internal async Task<IReadOnlyList<string>> OpenClip(UnityProjectIndex index, UnityClipEntry entry, string name)
+    {
+        var generation = _generation;
+        var project = _host.ProjectDocker.Project;
+        var result = await Task.Run(() => UnityClipImport.Open(index, entry));
+        // Another project opened while the clip was read: it is another game,
+        // and one game's clip must never be added to the other's project.
+        if (generation != _generation || !ReferenceEquals(project, _host.ProjectDocker.Project))
+            throw new InvalidOperationException("the project changed while the clip was opening; nothing was added");
+        Open(name, result.Document);
+        return result.Notes;
+    }
+
+    /// <summary>
+    /// Holds the docker's one-at-a-time gate for an operation that is not the
+    /// docker's own — an agent opening a clip — so neither pulls the list from
+    /// under the other. False when something is already running.
+    /// </summary>
+    internal bool TryHold()
+    {
+        if (Busy) return false;
+        Busy = true;
+        _heldGeneration = _generation;
+        return true;
+    }
+
+    private int _heldGeneration;
+
+    /// <summary>
+    /// Lets go of the gate — and reads the link again if a project opened while
+    /// it was held, since that project's scan was turned away by the gate.
+    /// </summary>
+    internal void Release()
+    {
+        Busy = false;
+        if (_generation != _heldGeneration) _ = EnsureScanned();
     }
 
     /// <summary>Into the open project as a document of its own, or as a tab without one.</summary>
