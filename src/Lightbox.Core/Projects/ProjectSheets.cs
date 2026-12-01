@@ -68,7 +68,7 @@ public static class ProjectSheets
             Name = sheet.Name,
             FolderId = folder?.Id,
         };
-        reference.Path = PathFor(project.Manifest, reference, folder);
+        reference.Path = PathFor(project, reference, folder);
         (project.Manifest.Sheets ??= []).Add(reference);
         project.LoadedSheets[sheet.Id] = sheet;
         project.DirtySheets.Add(sheet.Id);
@@ -98,19 +98,19 @@ public static class ProjectSheets
     /// second kind of file: slug the name, dedupe against siblings, land in the
     /// folder's directory. The extension is what tells the two apart.
     /// </remarks>
-    public static string PathFor(ProjectManifest manifest, SheetRef reference, ProjectFolder? folder)
+    public static string PathFor(ProjectManifest manifest, SheetRef reference, ProjectFolder? folder,
+        Func<string, bool>? occupied = null)
     {
-        var slug = ProjectIo.Slug(reference.Name);
-        var taken = (manifest.Sheets ?? [])
-            .Where(s => s.Id != reference.Id && s.FolderId == folder?.Id)
-            .Select(s => ProjectIo.Slug(s.Name))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var unique = slug;
-        for (var n = 2; taken.Contains(unique); n++) unique = $"{slug}-{n}";
-
         var directory = folder is null ? RootDir : ProjectFolders.PathOf(manifest, folder);
-        return $"{directory}/{unique}{Extension}";
+        var others = (manifest.Sheets ?? []).Where(s => s.Id != reference.Id).ToList();
+        return ProjectFolders.FreePath(ProjectIo.Slug(reference.Name), directory, Extension, reference.Path,
+            others.Where(s => s.FolderId == folder?.Id).Select(s => ProjectIo.Slug(s.Name)),
+            others.Select(s => s.Path), occupied);
     }
+
+    /// <summary>Where a sheet belongs in this project, never on a file already on disk (B506).</summary>
+    public static string PathFor(Project project, SheetRef reference, ProjectFolder? folder) =>
+        PathFor(project.Manifest, reference, folder, ProjectIo.Occupied(project));
 
     // ---- finding -------------------------------------------------------------
 
@@ -224,7 +224,7 @@ public static class ProjectSheets
         if (FindRef(project.Manifest, reference.Id) is null) return false;
         if (reference.FolderId == folder?.Id) return false;
 
-        var to = PathFor(project.Manifest, reference, folder);
+        var to = PathFor(project, reference, folder);
         if (!ProjectIo.MoveInProject(project, reference.Path, to)) return false;
         reference.FolderId = folder?.Id;
         reference.Path = to;
@@ -268,7 +268,7 @@ public static class ProjectSheets
                 Name = sheet.Name,
                 FolderId = folder?.Id,
             };
-            entry.Path = PathFor(project.Manifest, entry, folder);
+            entry.Path = PathFor(project, entry, folder);
             (project.Manifest.Sheets ??= []).Add(entry);
         }
         doc.ReferenceSheets.Clear();

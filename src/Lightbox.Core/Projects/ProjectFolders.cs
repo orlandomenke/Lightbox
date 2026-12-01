@@ -535,31 +535,69 @@ public static class ProjectFolders
     /// reason: a rearrangement that deleted an artist's file would be a poor
     /// trade for tidiness.
     /// </remarks>
-    public static bool FileDocument(ProjectManifest manifest, DocumentRef reference, ProjectFolder? folder)
+    /// <param name="occupied">Whether a path has a file on disk (B506) — pass it whenever a project is in reach.</param>
+    public static bool FileDocument(ProjectManifest manifest, DocumentRef reference, ProjectFolder? folder,
+        Func<string, bool>? occupied = null)
     {
         if (!manifest.Documents.Any(d => d.Id == reference.Id)) return false;
         reference.FolderId = folder?.Id;
-        reference.Path = PathFor(manifest, reference, folder);
+        reference.Path = PathFor(manifest, reference, folder, occupied);
         return true;
     }
 
     /// <summary>Where a document filed in <paramref name="folder"/> belongs.</summary>
-    public static string PathFor(ProjectManifest manifest, DocumentRef reference, ProjectFolder? folder)
+    /// <param name="occupied">
+    /// Whether a project-relative path already has a file on disk. B506: a path
+    /// unique among the manifest's names could still be a file kept after its
+    /// entry was removed (B87), and a save would write over it. Null where no
+    /// disk is in reach; <see cref="ProjectIo.PathFor"/> supplies it.
+    /// </param>
+    public static string PathFor(ProjectManifest manifest, DocumentRef reference, ProjectFolder? folder,
+        Func<string, bool>? occupied = null)
     {
-        var slug = ProjectIo.Slug(reference.Name);
-        var taken = manifest.Documents
-            .Where(d => d.Id != reference.Id && d.FolderId == folder?.Id)
-            .Select(d => ProjectIo.Slug(d.Name))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var unique = slug;
-        for (var n = 2; taken.Contains(unique); n++) unique = $"{slug}-{n}";
-
         // B105. The name of the unfiled directory belongs to ProjectIo, which is
         // what creates it — a literal here was a second copy of the string and
         // would have kept the old name on exactly the paths this computes.
         var directory = folder is null ? ProjectIo.DocumentsDir : PathOf(manifest, folder);
-        return $"{directory}/{unique}.lightbox.json";
+        var others = manifest.Documents.Where(d => d.Id != reference.Id).ToList();
+        return FreePath(ProjectIo.Slug(reference.Name), directory, ".lightbox.json", reference.Path,
+            others.Where(d => d.FolderId == folder?.Id).Select(d => ProjectIo.Slug(d.Name)),
+            others.Select(d => d.Path), occupied);
     }
+
+    /// <summary>
+    /// The first of <c>slug</c>, <c>slug-2</c>, <c>slug-3</c>… whose path no
+    /// sibling's name, no other entry's path and no file on disk already has —
+    /// the entry's own current path excepted, so asking again where something
+    /// already is answers "there".
+    /// </summary>
+    /// <exception cref="IOException">
+    /// No free name within <see cref="MaxCandidates"/> — in practice a directory
+    /// that does not resolve inside the project, where every candidate counts
+    /// as taken. Refused, never spun on: this runs on the UI thread.
+    /// </exception>
+    internal static string FreePath(string slug, string directory, string extension, string? own,
+        IEnumerable<string> siblingSlugs, IEnumerable<string?> otherPaths, Func<string, bool>? occupied)
+    {
+        var names = siblingSlugs.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var paths = otherPaths.OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        for (var n = 1; n <= MaxCandidates; n++)
+        {
+            var unique = n == 1 ? slug : $"{slug}-{n}";
+            // A root-level path has no leading slash: one would read as rooted
+            // and resolve outside the project.
+            var path = directory.Length == 0 ? $"{unique}{extension}" : $"{directory}/{unique}{extension}";
+            if (names.Contains(unique) || paths.Contains(path)) continue;
+            // The entry's own recorded path, exactly — on a case-sensitive disk a
+            // differently-cased file beside it is somebody else's.
+            if (occupied is not null && !string.Equals(path, own, StringComparison.Ordinal) && occupied(path)) continue;
+            return path;
+        }
+        throw new IOException($"No free file name for “{slug}” in {(directory.Length == 0 ? "the project root" : directory)}.");
+    }
+
+    /// <summary>How many names <see cref="FreePath"/> tries before refusing.</summary>
+    internal const int MaxCandidates = 10_000;
 
     /// <summary>
     /// A folder and everything beneath it, with the documents that would go

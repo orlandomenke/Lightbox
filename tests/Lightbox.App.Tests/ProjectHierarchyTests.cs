@@ -422,12 +422,47 @@ public sealed class ProjectHierarchyTests(ITestOutputHelper output) : BrushState
     /// The guard on the ordering. The disk is moved first and the manifest only
     /// if that worked, because a manifest pointing at a path the file never
     /// reached is worse than either half: the panel would show the document in
-    /// its new home and the drawing would not be there. A file already sitting
-    /// at the destination is the reachable way to provoke it —
-    /// <c>MoveInProject</c> refuses to write over somebody's work.
+    /// its new home and the drawing would not be there. A file where the
+    /// folder's directory has to be is the reachable way to provoke it now — a
+    /// file at the destination itself is stepped around since B506 (below).
     /// </remarks>
     [AvaloniaFact]
     public void AMoveThatCannotReachDiskLeavesTheTreeAlone()
+    {
+        var vm = Open();
+        var docker = vm.ProjectDocker;
+        docker.AddItemNamed(ProjectViewModel.NewFolderItem, "Knight");
+        var knight = ProjectFolders.All(docker.Project!.Manifest).First();
+        docker.Selected = null;
+        docker.AddItemNamed(ProjectViewModel.NewDocumentItem, "Walk");
+        vm.SaveProject(everything: true);
+
+        // A file where the knight folder's directory must be created.
+        var blocker = Path.Combine(_root, "knight");
+        if (Directory.Exists(blocker)) Directory.Delete(blocker, recursive: true);
+        File.WriteAllText(blocker, "not a folder");
+
+        var doc = docker.Project!.Manifest.Documents.First(d => d.Name == "Walk");
+        var row = docker.Rows.First(r => r.Animation?.Id == doc.Id);
+
+        Assert.False(docker.MoveInto(row, knight));
+        output.WriteLine(docker.Status);
+
+        Assert.Null(doc.FolderId);
+        Assert.Equal("unassigned-documents/walk.lightbox.json", doc.Path);
+        Assert.True(File.Exists(Path.Combine(_root, "unassigned-documents", "walk.lightbox.json")));
+        Assert.Equal("not a folder", File.ReadAllText(blocker));
+        // And it says so, because a drag that silently does nothing reads as a
+        // drag that missed.
+        Assert.Contains("Could not move", docker.Status);
+    }
+
+    /// <summary>
+    /// B506: a file already at the destination is stepped around, not refused
+    /// and never written over.
+    /// </summary>
+    [AvaloniaFact]
+    public void AMoveOntoAStrayFileLandsBesideItAndLeavesItAlone()
     {
         var vm = Open();
         var docker = vm.ProjectDocker;
@@ -445,16 +480,16 @@ public sealed class ProjectHierarchyTests(ITestOutputHelper output) : BrushState
         var doc = docker.Project!.Manifest.Documents.First(d => d.Name == "Walk");
         var row = docker.Rows.First(r => r.Animation?.Id == doc.Id);
 
-        Assert.False(docker.MoveInto(row, knight));
+        // B506: the move used to be refused here; now it finds a free name
+        // beside the stray file instead — the drag works, and the file in the
+        // way is still never written over.
+        Assert.True(docker.MoveInto(row, knight));
         output.WriteLine(docker.Status);
 
-        Assert.Null(doc.FolderId);
-        Assert.Equal("unassigned-documents/walk.lightbox.json", doc.Path);
-        Assert.True(File.Exists(Path.Combine(_root, "unassigned-documents", "walk.lightbox.json")));
+        Assert.Equal(knight.Id, doc.FolderId);
+        Assert.Equal("knight/walk-2.lightbox.json", doc.Path);
+        Assert.True(File.Exists(Path.Combine(_root, "knight", "walk-2.lightbox.json")));
         Assert.Equal("{}", File.ReadAllText(blocked));
-        // And it says so, because a drag that silently does nothing reads as a
-        // drag that missed.
-        Assert.Contains("Could not move", docker.Status);
     }
 
     // ---- B107: the name comes from where it is going ------------------------------

@@ -1361,7 +1361,7 @@ public sealed partial class ProjectWindowViewModel : ObservableObject
             var orphaned = ProjectFolders.Remove(Manifest, folder);
             foreach (var document in orphaned)
             {
-                ProjectFolders.FileDocument(Manifest, document, null);
+                ProjectFolders.FileDocument(Manifest, document, null, ProjectIo.Occupied(_project));
             }
             Status = orphaned.Count == 0
                 ? $"Removed “{folder.Name}”. Its folder is still on disk."

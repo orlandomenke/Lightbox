@@ -280,7 +280,7 @@ Two operations on the right-click menu, and they are not the same thing:
 
 Deleting a folder that has anything in it asks first, and says how much — *"Delete 'Art' and the 1 folder and 1 document inside it?"* — because *are you sure?* tells you nothing you can weigh. An empty folder goes without asking.
 
-A removed document stays removed: reopening the project does not claim the file back, even though it is still on disk.
+A removed document stays removed: reopening the project does not claim the file back, even though it is still on disk. Nor does a new document of the same name: it is saved beside the kept file (`run-2.lightbox.json`, say) rather than over it, and the same holds for character sheets.
 
 #### Which palettes a document paints from
 

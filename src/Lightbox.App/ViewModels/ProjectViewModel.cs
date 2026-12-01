@@ -2699,7 +2699,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
             var orphaned = ProjectFolders.Remove(project.Manifest, folder);
             foreach (var document in orphaned)
             {
-                ProjectFolders.FileDocument(project.Manifest, document, null);
+                ProjectFolders.FileDocument(project.Manifest, document, null, ProjectIo.Occupied(project));
                 _dirty.Add(document.Id);
             }
             Status = orphaned.Count == 0

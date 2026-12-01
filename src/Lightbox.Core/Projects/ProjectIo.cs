@@ -197,6 +197,21 @@ public static class ProjectIo
     /// folder moves nothing on disk, because deriving the path on every read
     /// would rename files underneath an artist who only renamed a row.
     /// </remarks>
+    /// <summary>
+    /// Where a document filed in <paramref name="folder"/> belongs in this
+    /// project — never on a file already on disk (B506).
+    /// </summary>
+    public static string PathFor(Project project, DocumentRef reference, ProjectFolder? folder) =>
+        ProjectFolders.PathFor(project.Manifest, reference, folder, Occupied(project));
+
+    /// <summary>
+    /// Whether a project-relative path has a file or folder on disk. A path
+    /// that resolves outside the project counts as taken: nothing is written there.
+    /// </summary>
+    public static Func<string, bool> Occupied(Project project) => relative =>
+        !string.IsNullOrEmpty(project.Root)
+        && (ResolveInProject(project, relative) is not { } full || File.Exists(full) || Directory.Exists(full));
+
     public static DocumentRef AddDocument(
         Project project, string name, Doc doc, ProjectFolder? folder = null)
     {
@@ -207,7 +222,7 @@ public static class ProjectIo
             Frames = doc.Scene.FrameCount,
             Fps = doc.Scene.Fps,
         };
-        reference.Path = ProjectFolders.PathFor(project.Manifest, reference, folder);
+        reference.Path = PathFor(project, reference, folder);
         project.Manifest.Documents.Add(reference);
         project.Loaded[reference.Id] = doc;
         return reference;
@@ -1042,9 +1057,16 @@ public static class ProjectIo
     /// </remarks>
     public static bool RefileDocument(Project project, DocumentRef document, ProjectFolder? destination)
     {
-        var to = ProjectFolders.PathFor(project.Manifest, document, destination);
+        if (!project.Manifest.Documents.Any(d => d.Id == document.Id)) return false;
+        string to;
+        try { to = PathFor(project, document, destination); }
+        catch (IOException) { return false; }
         if (!MoveInProject(project, document.Path, to)) return false;
-        return ProjectFolders.FileDocument(project.Manifest, document, destination);
+        // The path the file was just moved to, recorded as it is — working it
+        // out a second time would find the moved file there and answer "-2".
+        document.FolderId = destination?.Id;
+        document.Path = to;
+        return true;
     }
 
     /// <summary>
@@ -1256,12 +1278,20 @@ public static class ProjectIo
         var was = document.Path;
         var originalName = document.Name;
         document.Name = name;
-        var now = document.FolderId is null && !IsUnfiled(was)
-            // A document keeps the shape of the path it already has; only the
-            // file's own name changes.
-            ? RenamedLeaf(was, name)
-            : ProjectFolders.PathFor(
-                project.Manifest, document, ProjectFolders.ById(project.Manifest, document.FolderId));
+        string now;
+        try
+        {
+            now = document.FolderId is null && !IsUnfiled(was)
+                // A document keeps the shape of the path it already has; only the
+                // file's own name changes.
+                ? RenamedLeaf(project, document, was, name)
+                : PathFor(project, document, ProjectFolders.ById(project.Manifest, document.FolderId));
+        }
+        catch (IOException)
+        {
+            document.Name = originalName;
+            return RenameOutcome.DiskRefused;
+        }
 
         if (!MoveInProject(project, was, now))
         {
@@ -1285,11 +1315,19 @@ public static class ProjectIo
         || path.StartsWith($"{LegacyDocumentsDir}/", StringComparison.Ordinal);
 
     /// <summary>Swap the file's own name, keeping the folders above it.</summary>
-    private static string RenamedLeaf(string path, string name)
+    /// <summary>
+    /// The same directory, the new name — and, B506, never a path another entry
+    /// holds or a file on disk already has: the rename's move refuses an
+    /// occupied destination only when the source file exists, so an unsaved
+    /// document renamed onto a kept file would otherwise take its path.
+    /// </summary>
+    private static string RenamedLeaf(Project project, DocumentRef document, string path, string name)
     {
         var cut = path.LastIndexOf('/');
-        var directory = cut < 0 ? "" : path[..(cut + 1)];
-        return $"{directory}{Slug(name)}.lightbox.json";
+        var directory = cut < 0 ? "" : path[..cut];
+        var others = project.Manifest.Documents.Where(d => d.Id != document.Id).ToList();
+        return ProjectFolders.FreePath(Slug(name), directory, ".lightbox.json", path,
+            [], others.Select(d => d.Path), Occupied(project));
     }
 
     // ---- keeping the disk and the tree the same thing (B188) --------------------
