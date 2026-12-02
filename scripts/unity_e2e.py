@@ -32,7 +32,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = ROOT / "tests" / "Lightbox.App.Tests" / "Lightbox.App.Tests.csproj"
-EXE_NAME = "Lightbox.App.Tests.exe" if os.name == "nt" else "Lightbox.App.Tests"
+# Run through `dotnet`, not the apphost: an application-control policy can refuse an unsigned .exe in a build folder.
+DLL_NAME = "Lightbox.App.Tests.dll"
 
 
 def default_fixture() -> Path:
@@ -91,7 +92,7 @@ def main() -> int:
             print(build.stdout + build.stderr)
             return build.returncode
 
-    exe = ROOT / "tests" / "Lightbox.App.Tests" / "bin" / "Debug" / "net10.0" / EXE_NAME
+    exe = ROOT / "tests" / "Lightbox.App.Tests" / "bin" / "Debug" / "net10.0" / DLL_NAME
     if not exe.exists():
         print(f"No test build at {exe}; run without --no-build.", file=sys.stderr)
         return 1
@@ -103,10 +104,12 @@ def main() -> int:
     # The exported-sheet importer (B511) and timing write-back (Q311) run with the made-up fixture.
     importer = "*.TheShippedImporterKeepsOrderAndIdentityAcrossAReimport"
     timing = "*.AHoldAndASwapReachTheClipUnityPlaysAndNothingElseMoves"
-    base = ["-method", hero, "-method", importer, "-method", timing]
+    # A sheet that starts empty and grows through the link (Q315).
+    grow = "*.ASheetStartedEmptyGrowsInUnityAndNoEarlierSpriteMoves"
+    base = ["-method", hero, "-method", importer, "-method", timing, "-method", grow]
     which = (["-method", sheets] if args.only_sheets
              else [*base, "-method", sheets] if args.sheets else base)
-    run = subprocess.run([str(exe), *which, "-showLiveOutput"],
+    run = subprocess.run(["dotnet", str(exe), *which, "-showLiveOutput"],
                          cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     out = run.stdout + run.stderr
     # The runner prints each output line twice (live, then in the summary);
