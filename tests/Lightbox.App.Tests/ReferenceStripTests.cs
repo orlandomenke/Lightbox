@@ -42,6 +42,39 @@ public class ReferenceStripTests : BrushStateIsolated
         return PngCodec.Encode(bmp);
     }
 
+    /// <summary>
+    /// B510: three rows of four figures, the last row a little shorter, with
+    /// a halo at alpha 2 — invisible — running down the left edge past the
+    /// first two rows. Drawn up from a real fighter atlas whose import lost
+    /// half its rows to exactly this.
+    /// </summary>
+    private static string HaloSheet()
+    {
+        using var bmp = new SKBitmap(64, 52, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        bmp.Erase(SKColors.Transparent);
+        for (var row = 0; row < 3; row++)
+        for (var col = 0; col < 4; col++)
+        {
+            var (top, tall) = row < 2 ? (2 + row * 16, 12) : (36, 8);
+            for (var y = top; y < top + tall; y++)
+            for (var x = 4 + col * 15; x < 4 + col * 15 + 9; x++)
+                bmp.SetPixel(x, y, Colours[col]);
+        }
+        for (var y = 1; y < 31; y++) bmp.SetPixel(1, y, new SKColor(255, 127, 0, 2));
+        return PngCodec.Encode(bmp);
+    }
+
+    [AvaloniaFact]
+    public void AnInvisibleHaloDoesNotCostTheSheetARow()
+    {
+        var vm = Vm();
+        var strip = vm.ImportReference("halo", HaloSheet());
+
+        Assert.NotNull(strip);
+        Assert.Equal(12, strip.Cells.Count);
+        Assert.Equal([2, 18, 36], strip.Cells.Select(c => c.Y).Distinct().Order().ToArray());
+    }
+
     private static MainViewModel Vm() => new(null)
     {
         SmoothStrokes = false,
