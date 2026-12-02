@@ -58,5 +58,32 @@ var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(Clip);
 var binding = AnimationUtility.GetObjectReferenceCurveBindings(clip).Single();
 json.Append(string.Join(",", AnimationUtility.GetObjectReferenceCurve(clip, binding)
     .Select(k => $"{{\"time\":{F(k.time)},\"sprite\":\"{(k.value as Sprite)?.name}\"}}")));
-json.Append("]}");
+// What the clip shows, frame by frame, sampled the way it plays rather than
+// read off the editor curve: a rewrite Unity loaded only half of shows here.
+// A generic (Mecanim) clip binds through an Animator, so the probe has one,
+// and is sampled the way the Animation window previews: AnimationMode, which
+// also puts every property back when it stops.
+var probe = new GameObject("lightbox-e2e-sample");
+var started = !AnimationMode.InAnimationMode();
+try
+{
+    var renderer = probe.AddComponent<SpriteRenderer>();
+    probe.AddComponent<Animator>();
+    if (started) AnimationMode.StartAnimationMode();
+    var frames = Mathf.RoundToInt(clip.length * clip.frameRate);
+    var shown = new System.Collections.Generic.List<string>();
+    for (var f = 0; f < frames; f++)
+    {
+        AnimationMode.BeginSampling();
+        AnimationMode.SampleAnimationClip(probe, clip, (f + 0.5f) / clip.frameRate);
+        AnimationMode.EndSampling();
+        shown.Add($"\"{renderer.sprite?.name}\"");
+    }
+    json.Append($"],\"length\":{F(clip.length)},\"frameRate\":{F(clip.frameRate)},\"sampled\":[{string.Join(",", shown)}]}}");
+}
+finally
+{
+    if (started && AnimationMode.InAnimationMode()) AnimationMode.StopAnimationMode();
+    Object.DestroyImmediate(probe);
+}
 return json.ToString();

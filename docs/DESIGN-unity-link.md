@@ -379,6 +379,18 @@ ordered it: holds and order first, new frames last. Q315 makes growing a sheet
 from empty the next step, so the `.anim` writer is a reusable piece
 (`UnityAnimWriter`), not code inside write-back.
 
+**Against the roadmap's engine rule.** The Godot exporter set the rule *we
+write files and data; the engine's own API builds its asset*, because a text
+format is not the same as a known one. This step breaks that rule on purpose.
+Q311 chose rewriting the `.anim`'s keys, and there is no engine API to call:
+the link is file-level, with no live connection to Unity (Q310). What
+keeps it honest is how little it claims to know. It never serializes a clip,
+it only replaces three spans whose shape it checks before touching them, and
+it refuses any other shape. The local Unity E2E then has real Unity reimport
+the result and **play** it (`clip.SampleAnimation`, frame by frame), not
+only read the curve back. If Unity ever stores the clip in a way this splice
+cannot see, that test is where it shows.
+
 **What it writes.** The sprite keys of the clip's one `m_Sprite` curve, and
 nothing else. Each key's time and which *existing* sprite it references come
 from the drawing layer's exposures. `m_StopTime` changes only when the clip's
@@ -429,8 +441,13 @@ sprite. So:
 opened (the base), the file holds what Unity has now (theirs), and the
 drawing layer holds what the artist has now (ours). Comparisons are in frames,
 on the clip's own sample-rate grid, through the same `UnityClipTiming` that
-opening used, so a key Unity stored a hair off the grid does not count as a
-change.
+opening used. A key stored off the grid therefore does not count as a change
+by itself. Opening rounds anything up to half a frame off, and keeps only the
+later of two keys on one frame. Once any timing *does* change, though, every
+key is written on the grid, which makes that rounding permanent. So when the
+timing is Ready, the preview lists each such key ("rewriting the clip settles
+the game's key at 0.2s is between frames; placed on frame 3"), instead of
+moving it silently. The sensitivity review found this.
 
 | ours vs base | theirs vs base | outcome |
 | --- | --- | --- |
@@ -443,7 +460,28 @@ change.
 renderer (only one has a drawing layer, and the clip's length is shared), and
 a clip with any other object-reference curve (`pptrCurveMapping` is shared
 between them and its order cannot be shown safe). Each says why in the
-preview.
+preview. The writer also refuses any layout it does not know rather than
+splicing around it:
+- a key list in flow style, or a value wrapped onto two lines;
+- a mapping entry in block style;
+- `m_PPtrCurves`, `pptrCurveMapping` or `m_StopTime` appearing twice, so a
+  look-alike line planted elsewhere is never the one rewritten;
+- a sprite key whose reference is not `type: 3` (a texture's sprite). Every
+  key is written back as type 3, and the reader cannot see the type, so the
+  read-back proof could not catch a change of meaning.
+
+`UnityAnimWriterTests.ALayoutThisDoesNotKnowIsRefusedRatherThanSplicedAround`
+and `GameLinkTimingHostileTests` pin these refusals. The second also covers a
+record naming a clip the scan did not list (a climbing path, an absolute
+path, a PNG, a clip in a folder Unity skips), a folder swapped for a
+junction between preview and write, a clip grown past the cap after the
+scan, and bytes that are not UTF-8. Each case asserts that nothing in the
+project changed.
+
+**What real Unity showed** (the local E2E, Unity 6000.5.9f1). After the rewrite and a
+reimport, Unity *plays* the new timing frame by frame. `pptrCurveMapping` is
+written to match the keys, so the run cannot tell whether Unity reads that
+list or rebuilds it. Either way the clip that plays is right.
 
 **The write.** The `.anim` joins the textures in the one transaction. It is
 read under the same 16 MB cap as a scan. It is staged as

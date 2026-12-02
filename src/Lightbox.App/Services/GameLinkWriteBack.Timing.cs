@@ -95,13 +95,16 @@ public static partial class GameLinkWriteBack
         byte[] bytes;
         string text;
         List<UnityExposure> theirs;
+        IReadOnlyList<string> moved;
         try
         {
             (bytes, text) = ReadClip(index, source.Clip);
             var clip = UnityAnimReader.Read(text, source.Clip);
             var track = clip.Tracks.FirstOrDefault(t => t.Path == drawn.Path && t.ClassId == drawn.ClassId)
                 ?? throw new FormatException($"{source.Clip}: the clip no longer has the sprite curve the document was opened from.");
-            theirs = UnityClipTiming.Exposures(track, clip.SampleRate, clip.StopTime).Exposures.ToList();
+            var sheet = UnityClipTiming.Exposures(track, clip.SampleRate, clip.StopTime);
+            theirs = sheet.Exposures.ToList();
+            moved = sheet.Notes;
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or GameWriteBackException)
         {
@@ -117,7 +120,9 @@ public static partial class GameLinkWriteBack
                 notes.Add($"the clip's timing was changed in Unity since it was opened; Unity's timing is kept");
             return (new GameTimingChange(GameTimingStatus.Unchanged, null, source.Clip, [], before, before), null);
         }
-        var changes = Changes(theirs, ours, Name);
+        // A key off the frame grid, or two on one frame, was rounded when the
+        // clip opened; a rewrite makes that permanent, so the preview says so.
+        var changes = Changes(theirs, ours, Name).Concat(moved.Select(m => $"rewriting the clip settles the game's {m}")).ToList();
         if (ours.SequenceEqual(theirs))
             return (new GameTimingChange(GameTimingStatus.Unchanged, "the game already has this timing", source.Clip, [], before, after), null);
         if (!theirs.SequenceEqual(baseline))

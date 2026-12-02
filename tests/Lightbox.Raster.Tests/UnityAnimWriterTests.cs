@@ -311,6 +311,45 @@ public class UnityAnimWriterTests
         Assert.Contains("m_Materials", e.Message);
     }
 
+    // ---- hostile or unexpected layouts (S1): refused, never spliced around ------------
+
+    private static (string Time, string Value)[] KeyPairs() =>
+    [
+        ("0", $"{{fileID: -2049958510, guid: {G}, type: 3}}"),
+        ("0.083333336", $"{{fileID: -699396561, guid: {G}, type: 3}}"),
+        ("0.16666667", $"{{fileID: -1591757439, guid: {G}, type: 3}}"),
+        ("0.25", $"{{fileID: 1926982010, guid: {G}, type: 3}}"),
+    ];
+
+    private static string KeyBlock() => "    curve:\n" + string.Concat(KeyPairs().Select(k => $"    - time: {k.Time}\n      value: {k.Value}\n"));
+
+    public static TheoryData<string, string, string> Layouts() => new()
+    {
+        // name, what to replace, what with
+        { "a flow list of keys", KeyBlock(), "    curve: [" + string.Join(", ", KeyPairs().Select(k => $"{{time: {k.Time}, value: {k.Value}}}")) + "]\n" },
+        { "a value wrapped onto two lines", "      value: {fileID: -699396561, guid: " + G + ", type: 3}\n",
+            "      value: {fileID: -699396561,\n        guid: " + G + ", type: 3}\n" },
+        { "a block-style mapping entry", "    - {fileID: -2049958510, guid: " + G + ", type: 3}\n",
+            "    - fileID: -2049958510\n      guid: " + G + "\n      type: 3\n" },
+        { "a second m_PPtrCurves", "  m_EditorCurves: []\n", "  m_EditorCurves: []\n  m_PPtrCurves: []\n" },
+        { "a fake pptrCurveMapping earlier", "    m_Extent: {x: 0, y: 0, z: 0}\n", "    m_Extent: {x: 0, y: 0, z: 0}\n    pptrCurveMapping: []\n" },
+        { "a second m_StopTime", "    m_LoopTime: 1\n", "    m_LoopTime: 1\n    m_StopTime: 9\n" },
+        { "a sprite of another reference type", "      value: {fileID: 1926982010, guid: " + G + ", type: 3}\n",
+            "      value: {fileID: 1926982010, guid: " + G + ", type: 2}\n" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Layouts))]
+    public void ALayoutThisDoesNotKnowIsRefusedRatherThanSplicedAround(string name, string find, string replace)
+    {
+        var text = UnityShaped();
+        Assert.Contains(find, text);
+        var odd = text.Replace(find, replace);
+
+        var e = Assert.ThrowsAny<FormatException>(() => UnityAnimWriter.WithSpriteKeys(odd, "t", [E(0, 1, A), E(1, 1, C), E(2, 1, B), E(3, 2, D)]));
+        Assert.False(string.IsNullOrEmpty(e.Message), name);
+    }
+
     [Fact]
     public void ExposuresThatDoNotTileAreRefusedRatherThanWrittenWithGaps()
     {

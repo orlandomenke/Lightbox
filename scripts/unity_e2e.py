@@ -100,8 +100,10 @@ def main() -> int:
     # Without --sheets the real-sheet test has nothing to run on; leave it out
     # rather than report its skip as a failure.
     hero, sheets = "*.ARedrawnSpriteReachesTheTextureUnityLoadsAndNothingElseMoves", "*.EveryRealSheetSurvivesTheRoundTrip"
+    timing = "*.AHoldAndASwapReachTheClipUnityPlaysAndNothingElseMoves"
+    made_up = ["-method", hero, "-method", timing]
     which = (["-method", sheets] if args.only_sheets
-             else ["-method", hero, "-method", sheets] if args.sheets else ["-method", hero])
+             else [*made_up, "-method", sheets] if args.sheets else made_up)
     run = subprocess.run([str(exe), *which, "-showLiveOutput"],
                          cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     out = run.stdout + run.stderr

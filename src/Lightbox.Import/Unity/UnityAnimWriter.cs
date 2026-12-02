@@ -55,13 +55,19 @@ public static class UnityAnimWriter
         var clip = UnityAnimReader.Read(text, label);
         if (clip.Tracks.Count != 1)
             throw new FormatException($"{label}: the clip drives {clip.Tracks.Count} sprite renderers, which share its length; only a clip with one renderer has its timing written.");
-        var other = UnityYaml.Parse(text, label)
+        var curves = UnityYaml.Parse(text, label)
             .Select(d => d.Root["AnimationClip"]).OfType<UnityYamlNode>()
-            .SelectMany(c => c["m_PPtrCurves"]?.Items ?? [])
-            .Select(c => c["attribute"]?.Text ?? "")
-            .FirstOrDefault(a => a != "m_Sprite");
+            .SelectMany(c => c["m_PPtrCurves"]?.Items ?? []).ToList();
+        var other = curves.Select(c => c["attribute"]?.Text ?? "").FirstOrDefault(a => a != "m_Sprite");
         if (other is not null)
             throw new FormatException($"{label}: the clip also animates '{other}', which shares the sprite keys' object list; its timing is not written.");
+        // Every key is written back as a texture's sprite (type 3); a reference
+        // of another kind would change meaning, and the reader cannot see it.
+        var kind = curves.SelectMany(c => c["curve"]?.Items ?? []).Select(k => k["value"])
+            .Where(v => v?["fileID"]?.Text is not (null or "" or "0"))
+            .Select(v => v?["type"]?.Text ?? "").FirstOrDefault(t => t != "3");
+        if (kind is not null)
+            throw new FormatException($"{label}: a sprite key references an object of type {(kind.Length == 0 ? "(none)" : kind)}, not a texture's sprite; its timing is not written.");
 
         var track = clip.Tracks[0];
         var rate = clip.SampleRate;
@@ -72,7 +78,9 @@ public static class UnityAnimWriter
         var edits = new List<(int From, int Count, List<string> With)>();
 
         // ---- the sprite curve's keys -----------------------------------------------
-        var header = Find(lines, "m_PPtrCurves:", label);
+        var header = Unique(lines, "m_PPtrCurves:", label);
+        if (Bare(lines[header]).Trim() != "m_PPtrCurves:")
+            throw new FormatException($"{label}: no m_PPtrCurves laid out as Unity writes it.");
         var itemIndent = Indent(lines[header]);
         var item = header + 1;
         if (item >= lines.Length || !IsItem(lines[item], itemIndent))
@@ -121,7 +129,7 @@ public static class UnityAnimWriter
         edits.Add((first, end - first, keys));
 
         // ---- the binding constant's object list, when there is one -----------------
-        var mapping = Array.FindIndex(lines, l => Bare(l).TrimStart().StartsWith("pptrCurveMapping:", StringComparison.Ordinal));
+        var mapping = Unique(lines, "pptrCurveMapping:", label, optional: true);
         if (mapping >= 0)
         {
             var ml = Bare(lines[mapping]);
@@ -152,7 +160,7 @@ public static class UnityAnimWriter
         var newEnd = exposures[^1].Start + exposures[^1].Length;
         if (newEnd != stopFrame)
         {
-            var stop = Array.FindIndex(lines, l => Bare(l).TrimStart().StartsWith("m_StopTime:", StringComparison.Ordinal));
+            var stop = Unique(lines, "m_StopTime:", label, optional: true);
             if (stop < 0) throw new FormatException($"{label}: the clip has no m_StopTime to lengthen or shorten.");
             var sl = Bare(lines[stop]);
             var scr = lines[stop].EndsWith('\r') ? "\r" : "";
@@ -199,16 +207,20 @@ public static class UnityAnimWriter
         return Indent(l) == indent && l.Length > indent + 1 && l[indent] == '-' && l[indent + 1] == ' ';
     }
 
-    /// <summary>The one line holding <paramref name="key"/> with nothing after it.</summary>
-    private static int Find(string[] lines, string key, string label)
+    /// <summary>
+    /// The one line starting with <paramref name="key"/>, anywhere in the file;
+    /// a second is a refusal, so a look-alike line elsewhere is never the one
+    /// spliced. -1 when absent and <paramref name="optional"/>.
+    /// </summary>
+    private static int Unique(string[] lines, string key, string label, bool optional = false)
     {
         var found = -1;
         for (var i = 0; i < lines.Length; i++)
         {
-            if (Bare(lines[i]).Trim() != key) continue;
-            if (found >= 0) throw new FormatException($"{label}: {key} appears twice.");
+            if (!Bare(lines[i]).TrimStart().StartsWith(key, StringComparison.Ordinal)) continue;
+            if (found >= 0) throw new FormatException($"{label}: {key.TrimEnd(':')} appears twice; the clip is not rewritten.");
             found = i;
         }
-        return found >= 0 ? found : throw new FormatException($"{label}: no {key} laid out as Unity writes it.");
+        return found >= 0 || optional ? found : throw new FormatException($"{label}: no {key} laid out as Unity writes it.");
     }
 }
