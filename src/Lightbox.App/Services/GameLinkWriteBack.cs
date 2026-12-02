@@ -132,6 +132,13 @@ public sealed record GameTimingChange(
 
     /// <summary>True for a status that stops the whole write.</summary>
     public bool Blocks => Status == GameTimingStatus.Stale;
+
+    /// <summary>
+    /// Animation events, in seconds, that the rewrite would leave past the
+    /// clip's new end: Unity keeps them and they never fire. Empty unless
+    /// <see cref="Status"/> is Ready.
+    /// </summary>
+    public IReadOnlyList<double> EventsPastEnd { get; init; } = [];
 }
 
 /// <summary>

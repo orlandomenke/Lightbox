@@ -153,7 +153,9 @@ public partial class GameWriteBackDialog : Window
             });
             Show(generation, plan, sheets, null);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or GameWriteBackException or ArgumentException)
+        // The list Save's write-back catches: now that Save opens this window, a
+        // malformed game file must not throw out of the async Opened handler.
+        catch (Exception e) when (GameSaveWriteBack.Unreadable(e))
         {
             Show(generation, null, [], $"The game project could not be read: {e.Message}");
         }

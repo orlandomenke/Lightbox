@@ -259,6 +259,13 @@ public sealed partial class DocumentTab : ObservableObject
         }
     }
 
+    /// <summary>
+    /// How many times <see cref="MarkSaved"/> has run. Compared before and after
+    /// a save, it says whether that save landed, which <see cref="IsDirty"/>
+    /// cannot for a tab that was clean before it (Q320).
+    /// </summary>
+    public int Saves { get; private set; }
+
     /// <summary>This document was written to disk as it currently stands.</summary>
     /// <remarks>
     /// Its views are marked too: their edits are part of this document, so a
@@ -266,6 +273,7 @@ public sealed partial class DocumentTab : ObservableObject
     /// </remarks>
     public void MarkSaved()
     {
+        Saves++;
         foreach (var view in Views) view.SetSavedRevision(view.Editor.Revision);
         _editsOutsideTheRecordAtSave = _editsOutsideTheRecord;
         SetSavedRevision(Editor.Revision);

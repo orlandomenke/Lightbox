@@ -31,6 +31,82 @@ public partial class MainViewModel
         }
     }
 
+    /// <summary>The clip a Save is writing back, while it does; null otherwise.</summary>
+    public string? WritingToGameClip { get; private set; }
+
+    /// <summary>A Save is writing the game: the canvas is covered and the window takes no edits.</summary>
+    public bool IsWritingToGame => WritingToGameClip is not null;
+
+    /// <summary>
+    /// The window is covered and takes no edits: a document is being read
+    /// (Q229), or a Save is writing the game (Q320).
+    /// </summary>
+    public bool IsCovered => IsOpeningDocument || IsWritingToGame;
+
+    /// <summary>What the cover says.</summary>
+    public string CoverText => IsWritingToGame ? $"Writing back to {WritingToGameClip}…" : $"Opening {OpeningTitle}…";
+
+    /// <summary>
+    /// The game half of the artist's Save (Q320): writes the active document
+    /// back into its game when nothing needs a decision. Called after the
+    /// document is saved; the caller saves again when the record moved. Only
+    /// <c>File ▸ Save</c> and <c>Save as…</c> call this; autosave, recovery and
+    /// anything an agent can reach never do.
+    /// </summary>
+    /// <remarks>
+    /// The plan renders the live document on a worker and the scan can take
+    /// seconds on a real game, so the window is covered while it runs, as it is
+    /// while a document opens: the artist cannot draw, switch or close a tab
+    /// (the tab strip binds <see cref="IsCovered"/>) or close the window
+    /// (<c>OnWindowClosing</c> cancels), an agent's IPC request is refused, and a
+    /// second Save is refused rather than racing the first. An AI reply already
+    /// in flight is the one writer not held off, as under Q229's cover.
+    /// </remarks>
+    /// <param name="options">Test seam for the backup folder; the default otherwise.</param>
+    public async Task<GameSaveWriteBack> WriteBackForSaveAsync(GameWriteBackOptions? options = null)
+    {
+        var doc = Doc;
+        if (Tabs.Count == 0 || ActiveTab is not { } tab || doc.GameSource is null) return new GameSaveWriteBack(GameSaveOutcome.NotFromAGame, null);
+        if (IsCovered) return new GameSaveWriteBack(GameSaveOutcome.Nothing, null);
+        var root = GameLinkRoot;
+        SetWritingToGame(System.IO.Path.GetFileNameWithoutExtension(doc.GameSource.Clip));
+        GameSaveWriteBack outcome;
+        try
+        {
+            outcome = await Task.Run(() => GameSaveWriteBack.Run(doc, root, options ?? new GameWriteBackOptions()));
+        }
+        catch
+        {
+            // Something nobody foresaw, possibly after a texture landed and its
+            // record moved: the tab keeps the change mark so the record is saved.
+            NoteGameSourceWritten(tab);
+            throw;
+        }
+        finally
+        {
+            SetWritingToGame(null);
+        }
+        // A part-way failure still moved the record for what landed.
+        if (outcome.Outcome is GameSaveOutcome.Written or GameSaveOutcome.Failed) NoteGameSourceWritten(tab);
+        return outcome;
+    }
+
+    private void SetWritingToGame(string? clip)
+    {
+        WritingToGameClip = clip;
+        OnPropertyChanged(nameof(WritingToGameClip));
+        OnPropertyChanged(nameof(IsWritingToGame));
+        OnPropertyChanged(nameof(IsCovered));
+        OnPropertyChanged(nameof(CoverText));
+    }
+
+    /// <summary>Adds what the save did to the game to the status line, after the save's own sentence.</summary>
+    public void SayGameWriteBack(GameSaveWriteBack outcome)
+    {
+        if (outcome.Said is not { Length: > 0 } said) return;
+        AiStatus = string.IsNullOrEmpty(AiStatus) ? said : $"{AiStatus} {said}";
+    }
+
     /// <summary>
     /// The open project says it draws for a game, but this machine has no folder
     /// for it yet — a project made elsewhere, or settings that were reset.

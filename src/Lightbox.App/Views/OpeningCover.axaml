@@ -15,7 +15,7 @@
   -->
   <Border Background="{DynamicResource BackgroundPrimaryBrush}">
     <controls:ScaledChrome HorizontalAlignment="Center" VerticalAlignment="Center"><StackPanel Spacing="{StaticResource Space10}">
-      <TextBlock Text="{Binding OpeningTitle, StringFormat='Opening {0}…'}" FontSize="{StaticResource TypeDisplay}"
+      <TextBlock Text="{Binding CoverText}" FontSize="{StaticResource TypeDisplay}"
                  HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
       <ProgressBar Classes="busy" IsIndeterminate="True" Width="{StaticResource SizeOpeningBar}"
                    HorizontalAlignment="Center" />

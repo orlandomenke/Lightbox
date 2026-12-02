@@ -348,6 +348,13 @@ public partial class MainViewModel
     /// </remarks>
     public void NoteGameSourceWritten() => MarkEditedOutsideTheRecord();
 
+    /// <summary>
+    /// <see cref="NoteGameSourceWritten"/> for <paramref name="tab"/>, which may no
+    /// longer be the active one: a write that ran in the background while the
+    /// artist switched tabs belongs to the tab it started on.
+    /// </summary>
+    public void NoteGameSourceWritten(DocumentTab tab) => MarkEditedOutsideTheRecord(tab);
+
     private Doc? TemplateOfActiveDocument()
     {
         if (ProjectDocker.Project is not { } project) return null;
@@ -635,7 +642,7 @@ public partial class MainViewModel
     {
         var opening = new OpeningDocument(TitleFromPath(path), path);
         OpeningDocuments.Add(opening);
-        OnPropertyChanged(nameof(IsOpeningDocument));
+        OnPropertyChanged(nameof(IsOpeningDocument)); OnPropertyChanged(nameof(IsCovered)); OnPropertyChanged(nameof(CoverText));
         OnPropertyChanged(nameof(OpeningTitle));
         Doc doc;
         try
@@ -652,7 +659,7 @@ public partial class MainViewModel
         finally
         {
             OpeningDocuments.Remove(opening);
-            OnPropertyChanged(nameof(IsOpeningDocument));
+            OnPropertyChanged(nameof(IsOpeningDocument)); OnPropertyChanged(nameof(IsCovered)); OnPropertyChanged(nameof(CoverText));
             OnPropertyChanged(nameof(OpeningTitle));
         }
         OpenDocumentTab(doc, path);
@@ -675,7 +682,7 @@ public partial class MainViewModel
     {
         var opening = new OpeningDocument(title, path);
         OpeningDocuments.Add(opening);
-        OnPropertyChanged(nameof(IsOpeningDocument));
+        OnPropertyChanged(nameof(IsOpeningDocument)); OnPropertyChanged(nameof(IsCovered)); OnPropertyChanged(nameof(CoverText));
         OnPropertyChanged(nameof(OpeningTitle));
         try
         {
@@ -684,7 +691,7 @@ public partial class MainViewModel
         finally
         {
             OpeningDocuments.Remove(opening);
-            OnPropertyChanged(nameof(IsOpeningDocument));
+            OnPropertyChanged(nameof(IsOpeningDocument)); OnPropertyChanged(nameof(IsCovered)); OnPropertyChanged(nameof(CoverText));
             OnPropertyChanged(nameof(OpeningTitle));
         }
     }
@@ -1025,10 +1032,12 @@ public partial class MainViewModel
     /// a symbol is written by the project, and a prompt about work a save cannot
     /// clear teaches artists to press Discard.
     /// </remarks>
-    private void MarkEditedOutsideTheRecord()
+    private void MarkEditedOutsideTheRecord() => MarkEditedOutsideTheRecord(_switchingTabs ? null : ActiveTab);
+
+    private void MarkEditedOutsideTheRecord(DocumentTab? tab)
     {
         _autosave.MarkDirty();
-        if (_switchingTabs || (ActiveTab?.Owner ?? ActiveTab) is not { } owner) return;
+        if ((tab?.Owner ?? tab) is not { } owner) return;
         if (owner.Kind is DocumentTabKind.Symbol || owner.SheetSource is not null) return;
         if (owner.Source is { } source) ProjectDocker.MarkDirty(source);
         owner.NoteEditOutsideTheRecord();

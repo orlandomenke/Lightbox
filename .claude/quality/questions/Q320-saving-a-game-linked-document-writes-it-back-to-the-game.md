@@ -20,10 +20,27 @@ Asked as four questions, each answered with the recommendation:
 | Can autosave or recovery write to the game? | **Never.** Only a save the artist asked for reaches the game. | *Autosave writes back*: the game stays current, but half-finished frames land in it on a timer. |
 
 What "needs a decision" means is the existing plan's own vocabulary, so the
-save path and the window cannot disagree: anything in `Blockers`, a timing
-status of Stale or NotWritten with something drawn, `SharedWith` on a Ready
-cell, and ink past a cell that would be clipped. A plan with nothing to write
-writes nothing and says nothing.
+save path and the window cannot disagree: `Refused`, anything in `Blockers`
+(ink past a cell among them), a Stale timing, and `SharedWith` on a Ready
+cell. A plan with nothing to write writes nothing and says nothing.
+
+**Two follow-ups, asked 2026-12-02 after the sensitivity review, both
+answered with the recommendation:**
+
+| Question | Chosen | The alternative |
+| --- | --- | --- |
+| A write that changes the game in a way nobody drew: an event left past the clip's new end, keys rounded onto the frame grid, a background colour laid under the redraw | **Events ask, the rest is said.** An event past the end opens the window, for the reason a shared sprite does: gameplay would change unseen. Rounded keys and the background colour are written and named in the status line. | *All ask*: an opaque sheet would open the window on every save. *All said*: a stranded event would be one line of status text. |
+| A refusal the window cannot fix: no linked game, a sprite or the timing changed in Unity, a whole-plan refusal | **Status line only.** The document saves, and the status line says why the game was not written and what fixes it. The window still opens for what it can resolve: ink past a cell, a shared sprite, a checkerboard sheet, a stranded event. | *Window every time*: a stale clip costs a dialog on every Ctrl+S. |
+
+Two details settled while building it, not asked, and open to overruling:
+
+- **NotWritten timing is said, not asked.** A drawing the clip has no sprite
+  for is not something the window can resolve, and asking on every save while
+  the artist adds frames would make Save useless. The cells are written, and
+  the status line says the timing was not.
+- **The close prompt saves the document alone.** Closing a tab or the app with
+  unsaved changes never opens a write-back window. Only File ▸ Save and Save
+  as… write back.
 
 Writing stays a human step: Ctrl+S is the artist's own command, and nothing an
 agent can call (MCP `preview_write_back`, a save through IPC) writes the game.
