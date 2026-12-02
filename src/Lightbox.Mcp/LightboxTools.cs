@@ -588,7 +588,9 @@ public static class LightboxTools
         "the game's picture; skipped = cannot be written exactly and is left alone; blocking the whole " +
         "write: stale (changed in Unity since it was opened), conflict (one sprite shown on several frames " +
         "with different drawings), overflow (ink past the cell, sizes in inkPastCell). sharedWith names " +
-        "other clips a ready sprite also changes: tell the artist before they write. The picture has one " +
+        "other clips a ready sprite also changes: tell the artist before they write. laidOnBackground names " +
+        "sheets with no real transparency: there a redraw's empty parts become that colour, not see-through. " +
+        "The picture has one " +
         "row per drawn or blocking sprite, blocking rows first, as listed in pictured: the game's cell " +
         "left, the redraw right, the pivot marked, small cells enlarged by whole pixels; up to 11 rows. " +
         "Only the artist writes, with File > Write back to game.")]

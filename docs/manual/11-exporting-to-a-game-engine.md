@@ -263,6 +263,23 @@ game project, and the window says where. The `.meta` and `.anim` files are
 never touched, so Unity's clips, controllers and prefabs need nothing — Unity
 reimports the picture when you switch back to it.
 
+**A sheet with no real transparency keeps its background.** Some downloaded
+sheets have no see-through pixels at all. Some are saved as RGB, with no alpha
+channel. Others are RGBA files whose every pixel is opaque, sprites on a white
+page, say. On such a sheet the parts of a cell you left empty cannot be made
+see-through. So Lightbox lays your drawing on the sheet's own background colour,
+the colour its four corners share, and an RGB sheet stays RGB. Soft edges blend
+into that colour, the way the game will show them. The window says so under the
+list, with the colour: *Assets/Hero.png has no transparency, so each redraw is
+laid on its background colour, #ffffff, read off its corners.* A sheet with any
+see-through pixel is written exactly as you drew it.
+
+If the corners do not share a colour, the sheet is refused, and the window
+gives the colours it found. The usual cause is a checkerboard painted into the
+pixels, the "transparent" pattern an image editor shows, saved as colour. That
+sheet already shows a checkerboard round every sprite in the game. Give it real
+transparency in an image editor, then reopen the clip.
+
 A write-back changes the clip document too — it remembers what it wrote, so the
 next one can tell your own change from someone else's — so **save the clip
 afterwards**. The command has no key by default; give it one in **Edit ▸

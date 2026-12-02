@@ -171,7 +171,7 @@ public partial class UnityLinkEndToEndTests
         var statuses = report.GetProperty("sprites").EnumerateArray()
             .ToLookup(s => s.GetProperty("status").GetString(), s => s.GetProperty("name").GetString());
         var blocking = report.GetProperty("sprites").EnumerateArray()
-            .Select(s => s.TryGetProperty("reason", out var r) ? r.GetString() ?? "" : "").FirstOrDefault(r => r.Contains("no alpha channel"));
+            .Select(s => s.TryGetProperty("reason", out var r) ? r.GetString() ?? "" : "").FirstOrDefault(r => r.Contains("no transparency") || r.Contains("no alpha channel"));
         if (!report.GetProperty("canWrite").GetBoolean() && blocking is not null)
             return new SheetResult(display, slicer, count, edited, "REFUSED by design: " + blocking);
         Assert.True(report.GetProperty("canWrite").GetBoolean(), "preview blocks the write: " + string.Join("; ",
