@@ -220,13 +220,13 @@ public sealed partial class IpcDocumentApi
             }).ToList(),
             Notes = plan.Notes.Select(n => Scrub(n, root)).ToList(),
             // Sheets with no real transparency (Q312): the redraw is laid on this colour, not left see-through.
-            LaidOnBackground = plan.Backgrounds.Count == 0 ? null : plan.Backgrounds.Select(kv => new
+            LaidOnBackground = plan.Backgrounds.Count == 0 ? null : plan.Backgrounds.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).Select(kv => new
             {
                 Texture = Scrub(kv.Key, root),
                 Colour = kv.Value.Hex,
                 StaysRgb = kv.Value.AlphaChannel ? (bool?)null : true,
             }).ToList(),
-            Pictured =pictured.Select((c, i) => new { Row = i + 1, c.Name, Status = Status(c.Status), Frames = c.Frames.ToList() }).ToList(),
+            Pictured = pictured.Select((c, i) => new { Row = i + 1, c.Name, Status = Status(c.Status), Frames = c.Frames.ToList() }).ToList(),
             PicturedOmitted = candidates.Count > pictured.Count ? candidates.Count - pictured.Count : (int?)null,
             PngBase64 = png,
             Next = string.Join(" ", new[]

@@ -267,9 +267,16 @@ build settled that the plan above did not:
   transparency" means an RGB file, or an RGBA file in which every alpha is 255.
   On such a sheet a cleared cell would be wrong: a hole in an RGB file cannot be
   stored at all, and in an RGBA file it is a see-through patch in a sheet the
-  game shows as opaque. So the plan reads the background colour off the four
-  corners, as `StripSlicer.Occupancy` does: corners within 6 per channel agree,
-  and the top-left one is used. Each Ready cell's pixels are then laid on that
+  game shows as opaque. So the plan reads the background colour off the sheet's
+  edge: every pixel of the first and last rows and columns that lies outside
+  every sprite's slice must agree within 6 per channel (the slicer's own
+  tolerance), and the first one is used. The slicer reads four corners; a
+  painted checkerboard can put the same square on all four corners, never on its
+  whole edge. Slices are left out because a sprite may touch the edge and a
+  write-back may have inked it: the adversary found a second write-back refused
+  as a "checkerboard" by ink the first had put on a corner. Only when slices
+  cover the whole edge (a grid cut to the edges) do the four corners decide, and
+  then a corner inked by a write does stop the next one. Each Ready cell's pixels are then laid on that
   colour (unpremultiplied *over*, alpha 255), and the result is what is hashed,
   pictured, proved and recorded. An RGB file is written back as colour type 2,
   so `sBIT` and its other chunks still describe it. The plan carries the colour
@@ -280,15 +287,16 @@ build settled that the plan above did not:
   - **One translucent pixel anywhere** counts as real transparency, and the
     sheet is written exactly as drawn, as before. Judging this needs every row,
     so the plan reads the whole sheet, not only down to the lowest cell.
-  - **Corners that disagree are refused**, with the colours named, and the
-    reason says to give the sheet real transparency. On real data this is not
+  - **A redraw with no see-through pixel needs no background**: it lands the
+    same whatever surrounds it, so it is written on any opaque sheet, an RGB
+    one included, and only a redraw that is laid on something depends on the
+    colour staying put between preview and write.
+  - **An edge that is not one colour is refused**, with the colours named, and the
+    reason says to re-export it with an alpha channel. On real data this is not
     a corner case. All three downloaded sheets without transparency had a
     checkerboard painted into the pixels (the run cycle's "white" is a 20 px
     checker of `#ffffff` and `#eeeeee`). Repainting the checker under a redraw
-    was considered and deferred (Q313, a roadmap item with its cost). A sheet
-    whose corners happen to land on the same square of a checker passes this
-    test, and its redraw is laid on that one colour. That is visibly wrong but
-    touches nothing outside the cell.
+    was considered and deferred (Q313, a roadmap item with its cost).
 - **The proof decodes the written file**, through the reader rather than the
   writer, beside the original — so it checks the encoder as well as the rects.
   `AWrongRectIsCaughtByTheProofAndNothingIsWritten` paints one pixel to the

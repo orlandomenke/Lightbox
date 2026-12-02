@@ -589,7 +589,9 @@ public static class LightboxTools
         "write: stale (changed in Unity since it was opened), conflict (one sprite shown on several frames " +
         "with different drawings), overflow (ink past the cell, sizes in inkPastCell). sharedWith names " +
         "other clips a ready sprite also changes: tell the artist before they write. laidOnBackground names " +
-        "sheets with no real transparency: there a redraw's empty parts become that colour, not see-through. " +
+        "sheets with no real transparency (colour read off the sheet's corners): the redraw is laid on that " +
+        "colour, so its empty parts and soft edges become it. That is what the game shows; tell the artist, " +
+        "do not treat it as a fault. staysRgb = an RGB file, written back RGB. " +
         "The picture has one " +
         "row per drawn or blocking sprite, blocking rows first, as listed in pictured: the game's cell " +
         "left, the redraw right, the pivot marked, small cells enlarged by whole pixels; up to 11 rows. " +

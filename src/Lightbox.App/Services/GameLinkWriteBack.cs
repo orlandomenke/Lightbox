@@ -96,8 +96,10 @@ public sealed class GameWriteBackPlan
 {
     internal GameWriteBackPlan(string root, string? refused, IReadOnlyList<GameWriteBackCell> cells, IReadOnlyList<string> notes,
         IReadOnlyDictionary<(string Texture, long Sprite), string> expected,
-        IReadOnlyDictionary<string, GameWriteBackBackground>? backgrounds = null)
+        IReadOnlyDictionary<string, GameWriteBackBackground>? backgrounds = null,
+        IReadOnlyDictionary<string, IReadOnlyList<SKRectI>>? slices = null)
     {
+        Slices = slices ?? new Dictionary<string, IReadOnlyList<SKRectI>>(StringComparer.OrdinalIgnoreCase);
         Backgrounds = backgrounds ?? new Dictionary<string, GameWriteBackBackground>(StringComparer.OrdinalIgnoreCase);
         Root = root;
         Refused = refused;
@@ -117,6 +119,9 @@ public sealed class GameWriteBackPlan
 
     /// <summary>Anything else worth saying.</summary>
     public IReadOnlyList<string> Notes { get; }
+
+    /// <summary>Every sprite's rect on each texture, top-left pixels, as the plan saw the slicing; the background is read outside them.</summary>
+    internal IReadOnlyDictionary<string, IReadOnlyList<SKRectI>> Slices { get; }
 
     /// <summary>The hash each Ready cell must still have on disk when it is written.</summary>
     internal IReadOnlyDictionary<(string Texture, long Sprite), string> Expected { get; }

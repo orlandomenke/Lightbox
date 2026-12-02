@@ -268,13 +268,13 @@ sheets have no see-through pixels at all. Some are saved as RGB, with no alpha
 channel. Others are RGBA files whose every pixel is opaque, sprites on a white
 page, say. On such a sheet the parts of a cell you left empty cannot be made
 see-through. So Lightbox lays your drawing on the sheet's own background colour,
-the colour its four corners share, and an RGB sheet stays RGB. Soft edges blend
+the colour all round its edge, and an RGB sheet stays RGB. Soft edges blend
 into that colour, the way the game will show them. The window says so under the
 list, with the colour: *Assets/Hero.png has no transparency, so each redraw is
-laid on its background colour, #ffffff, read off its corners.* A sheet with any
+laid on its background colour, #ffffff, read off its edge.* A sheet with any
 see-through pixel is written exactly as you drew it.
 
-If the corners do not share a colour, the sheet is refused, and the window
+If its edge is not one colour, the sheet is refused, and the window
 gives the colours it found. The usual cause is a checkerboard painted into the
 pixels, the "transparent" pattern an image editor shows, saved as colour. That
 sheet already shows a checkerboard round every sprite in the game. Give it real
