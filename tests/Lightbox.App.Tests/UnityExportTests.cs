@@ -549,3 +549,70 @@ public class UnityExportTests : IDisposable
             sprites[4].GetProperty("pivot")[0].GetDouble());
     }
 }
+
+/// <summary>
+/// B511: the shipped importer, run a second time on a re-exported sheet, must
+/// update what it made rather than replace it — and must key a long clip in
+/// frame order on the first run.
+/// </summary>
+/// <remarks>
+/// Checked as text, like the rest of the importer's tests, because the script
+/// references <c>UnityEditor</c>. The real proof is
+/// <c>UnityLinkEndToEndTests.TheShippedImporterKeepsOrderAndIdentityAcrossAReimport</c>,
+/// which runs it in a real Editor (local-only).
+/// </remarks>
+public class UnityImporterKeepsOrderAndIdentityTests
+{
+    private static string Source => UnityExporter.ImporterSource;
+
+    [Fact]
+    public void AClipIsKeyedInTheSidecarsOrderNotBySortedName()
+    {
+        // Sprite names are <sheet>_<i> with no padding, so an ordinal sort of a
+        // twelve-frame sheet goes _0, _1, _10, _11, _2 — a clip that jumps to its
+        // last two frames after the second. The order is the sidecar's, and the
+        // script must take it from there.
+        var names = Enumerable.Range(0, 12).Select(i => $"Walk_{i}").ToList();
+        var sorted = names.OrderBy(n => n, StringComparer.Ordinal).ToList();
+        Assert.NotEqual(names, sorted);   // why a name sort is wrong, written down
+
+        Assert.DoesNotContain("a.name.CompareTo(b.name)", Source);
+        Assert.Contains("sheet.unity.sprites[i].name", Source);
+    }
+
+    [Fact]
+    public void AReimportKeepsTheIdOfEverySpriteItAlreadyHad()
+    {
+        // A fresh GUID per rect per import gives every sprite a new identity each
+        // time, and whatever referred to the old one points at nothing. The rects
+        // already there are read first and kept by name; only a new name gets a
+        // new id.
+        var read = Source.IndexOf("provider.GetSpriteRects()", StringComparison.Ordinal);
+        var write = Source.IndexOf("provider.SetSpriteRects(", StringComparison.Ordinal);
+        Assert.True(read >= 0, "the importer never reads the rects already on the texture");
+        Assert.True(read < write, $"the existing rects are read at {read}, after they are replaced at {write}");
+        Assert.Contains("GUID.Generate()", Source);   // still, for a sprite that is new
+    }
+
+    [Fact]
+    public void RowsAreFlippedAgainstThePngsOwnHeight()
+    {
+        // A sheet Unity has not yet been told is a sprite is imported as a default
+        // texture, which scales a non-power-of-two image to the nearest power of
+        // two. Its loaded height is then not the PNG's, the flip puts rects off the
+        // texture, and Unity quietly drops them: a twelve-frame sheet came in as
+        // eight sprites in a real Editor. The importer asks for the source size.
+        Assert.Contains("GetSourceTextureWidthAndHeight", Source);
+        Assert.DoesNotContain("texture.height", Source);
+    }
+
+    [Fact]
+    public void AReimportUpdatesTheClipItMadeRatherThanAddingANumberedCopy()
+    {
+        // GenerateUniqueAssetPath turns a second Run.anim into "Run 1.anim", and
+        // the Animator still plays the first. The clip at the path is updated in
+        // place, which keeps its GUID and so every controller that uses it.
+        Assert.DoesNotContain("GenerateUniqueAssetPath", Source);
+        Assert.Contains("LoadAssetAtPath<AnimationClip>", Source);
+    }
+}
