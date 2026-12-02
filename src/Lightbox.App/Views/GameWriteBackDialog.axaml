@@ -26,6 +26,15 @@
       <TextBlock x:Name="PlanNoticeText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" />
     </Border>
 
+    <!-- The fix for a sheet with a checkerboard painted into it (Q314), offered
+         where the refusal is. Two presses: the first shows the sheet as it would
+         be, below; the second writes it. Its own grid, so hiding it leaves no gap. -->
+    <Grid x:Name="CleanupRow" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
+      <TextBlock Grid.Column="0" x:Name="CleanupText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" VerticalAlignment="Center" />
+      <Button Grid.Column="1" x:Name="CleanupButton" Classes="text" Content="Make the sheet transparent…" Click="OnCleanup"
+              ToolTip.Tip="Turns the checkerboard round the sprites into real transparency. The original is copied out of the game project first." />
+    </Grid>
+
     <!-- One row per sprite: what the game shows today beside what it will
          show after the write. The automatic half of the check (the proof) runs
          inside the write; this is the half a person does. -->

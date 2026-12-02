@@ -277,8 +277,33 @@ see-through pixel is written exactly as you drew it.
 If its edge is not one colour, the sheet is refused, and the window
 gives the colours it found. The usual cause is a checkerboard painted into the
 pixels, the "transparent" pattern an image editor shows, saved as colour. That
-sheet already shows a checkerboard round every sprite in the game. Give it real
-transparency in an image editor, then reopen the clip.
+sheet already shows a checkerboard round every sprite in the game.
+
+**Making a checkerboard sheet transparent.** Under the refusal the window offers
+**Make the sheet transparent…**. Press it and Lightbox looks for the checkerboard
+along the sheet's edge: two colours alternating all the way round. If it finds
+one, it shows the sheet as it would come out, names the two colours and says how
+many pixels go. Nothing is written yet. Press **Make it transparent** to do it.
+
+- Only checkerboard joined to the sheet's edge goes. A white highlight or a grey
+  shadow enclosed by a figure stays, even where it matches a square's colour.
+  The same holds for a patch of checkerboard trapped between a figure's legs.
+- A glow or a shadow that was painted *over* the checkerboard keeps it showing
+  through. The checker under it is tinted, so it is not checker any more, and no
+  tool can tell it from the art. The preview shows where. A sheet like that
+  needs re-exporting from wherever it came from.
+- Edge pixels that were smoothed against the checkerboard keep a faint fringe.
+- The original is copied to Lightbox's own folder first, never into the game
+  project, and the window says where. An RGB sheet is written back as RGBA,
+  the one way a PNG can hold transparency. The `.meta` and `.anim` are not
+  touched.
+- Every clip that uses the sheet changes with it. The clip you have open carries
+  on; any other open clip on that sheet sees its sprites as changed in the game,
+  and needs reopening.
+
+If the edge is not a checkerboard Lightbox recognises, it says so and writes
+nothing. Then the fix is outside Lightbox: re-export the sheet with an alpha
+channel, and reopen the clip.
 
 A write-back changes the clip document too — it remembers what it wrote, so the
 next one can tell your own change from someone else's — so **save the clip

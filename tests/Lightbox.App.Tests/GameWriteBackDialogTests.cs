@@ -97,6 +97,41 @@ public class GameWriteBackDialogTests : IDisposable
     // ---- what it refuses -------------------------------------------------------
 
     [AvaloniaFact]
+    public async Task ACheckerboardSheetIsOfferedToBeMadeTransparentShownFirstThenWritable()
+    {
+        // Q314: the refusal comes with the fix. One press shows the sheet as it
+        // would be; a second makes it so; then the write-back is open.
+        using var p = CheckerboardCleanupTests.CheckerHero(rgb: true);
+        var doc = Open(p);
+        var cell = OnCanvas(doc, 201);
+        Fill(doc, 0, SKRectI.Create(cell.Left, cell.Top, cell.Width / 2, cell.Height), Ink);
+        var written = 0;
+        var d = Dialog(doc, p.Root, () => written++);
+        await d.Preview();
+
+        var row = Find<Control>(d, "CleanupRow");
+        var button = Find<Button>(d, "CleanupButton");
+        Assert.True(row.IsVisible);
+        Assert.False(Find<Button>(d, "WriteButton").IsEnabled);
+        var original = Bytes(p, "Assets/Hero.png");
+
+        await d.PreviewCleanup();
+        Assert.Equal(original, Bytes(p, "Assets/Hero.png"));   // shown, not done
+        var sheet = Assert.Single(d.Sheets);
+        Assert.Contains("transparent", sheet.Texture);
+        Assert.Contains(sheet.Pixels.Pixels, c => c.Alpha == 0);
+        Assert.Equal("Make it transparent", button.Content);
+
+        await d.Clean();
+
+        Assert.Equal(6, ColourType(Bytes(p, "Assets/Hero.png")));
+        Assert.Equal(1, written);   // the record's hashes moved: the document is marked changed
+        Assert.False(row.IsVisible);
+        Assert.True(Find<Button>(d, "WriteButton").IsEnabled, Find<TextBlock>(d, "StatusText").Text);
+        Assert.Contains("transparent", Find<TextBlock>(d, "StatusText").Text);
+    }
+
+    [AvaloniaFact]
     public async Task AnythingThatStopsTheWriteIsSaidAndTheButtonIsOff()
     {
         using var p = Hero();
