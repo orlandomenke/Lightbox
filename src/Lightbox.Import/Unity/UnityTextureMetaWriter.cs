@@ -55,6 +55,9 @@ public static class UnityTextureMetaWriter
     // no leading indicator, no line break. A file name is untrusted input.
     private static readonly Regex SafeName = new(@"^[A-Za-z0-9_][A-Za-z0-9_ .()\-]*$", RegexOptions.CultureInvariant);
 
+    /// <summary>A name Unity's YAML reads back as the same plain string, which the sprite and clip writers both require.</summary>
+    internal static bool IsSafeName(string name) => SafeName.IsMatch(name) && !name.EndsWith(' ');
+
     /// <param name="label">Names the file in errors.</param>
     /// <param name="assetName">The texture's file name without extension: a Single-mode texture's one sprite.</param>
     /// <param name="sprites">
@@ -74,7 +77,7 @@ public static class UnityTextureMetaWriter
         var proposed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var s in sprites)
         {
-            if (!SafeName.IsMatch(s.Name) || s.Name.EndsWith(' '))
+            if (!IsSafeName(s.Name))
                 throw new FormatException($"{label}: \"{s.Name}\" is not a sprite name Lightbox can write safely.");
             if (!proposed.Add(s.Name)) throw new FormatException($"{label}: two sprites are both named {s.Name}.");
             if (s.Width <= 0 || s.Height <= 0 || s.X < 0 || s.Y < 0 || !double.IsFinite(s.PivotX) || !double.IsFinite(s.PivotY))
@@ -321,15 +324,16 @@ public static class UnityTextureMetaWriter
 
     /// <summary>
     /// A new sprite's id: from the texture and the name, so the same slicing
-    /// writes the same file. Unity accepts any id the name table gives it.
+    /// writes the same file. A non-zero 32-bit number, the form Unity 6 mints
+    /// its own sprites' ids in (Q315); an id an old sprite has is never reused.
     /// </summary>
     private static long InternalId(string guid, string name, HashSet<long> taken)
     {
         for (var salt = 0; ; salt++)
         {
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{guid}/{name}/{salt}"));
-            var id = BitConverter.ToInt64(hash, 0);
-            if (id != 0 && id != long.MinValue && !taken.Contains(id)) return id;
+            long id = BitConverter.ToInt32(hash, 0);
+            if (id != 0 && id != int.MinValue && !taken.Contains(id)) return id;
         }
     }
 

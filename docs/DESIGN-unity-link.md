@@ -437,12 +437,123 @@ the build settled:
   docker's one-at-a-time gate, so the two never pull the list from under each
   other.
 
+## Growing a sheet that starts empty (Q315, Q318, Q319)
+
+**Designed 2026-12-02.** The owner chose (Q315, against the recommendation of a
+re-runnable export) to grow sheets that start empty **through the link**, so
+one path serves sheets born in either application. This is the MVP.
+
+### The flow
+
+1. With a game linked, **New game clip…** asks for a folder under `Assets/`, a
+   name, a cell size, a rate, a pivot (feet or centre) and whether it loops.
+2. Lightbox creates four files in that folder: `<name>.png` (one transparent
+   cell), its `.meta` (Sprite, Multiple, no sprites yet), `<name>.anim` (one
+   blank key, so it is already a sprite clip Unity and the scan both list) and
+   its `.meta`. Pressing **Create** in that dialog is the artist's OK for these
+   four files, and nothing else is written. A document opens on a canvas the
+   size of one cell, with a Drawing layer and no placeholder.
+3. The artist draws. **Write back to game** works as it does for any clip. It
+   shows the same preview and writes nothing until confirmed. A drawing that
+   has no sprite yet becomes a **new sprite** in the next free cell of the
+   grid. The `.meta` gains its rect, pivot and ids, and the `.anim` gets one key
+   per exposure, holds included.
+4. Unity picks the files up when its window regains focus (Q310).
+
+### Which sheets grow (Q318)
+
+Only sheets made by *New game clip*. The document records the grid on its
+`gameSource` (`grid`: the texture's guid and path, the cell size, the column
+count and the pivot), absent on every other document. A clip opened from the
+game clips docker has no grid, so a new frame there is still *not written — the
+clip has no sprite for it*, as before. Growing a sheet Unity sliced on a grid is
+the follow-up. It reuses the same layout with the grid read from the sheet.
+
+### The layout, and why the sheet grows upward (Q319)
+
+Unity measures a sprite's rect from the texture's **bottom**. Adding rows at the
+bottom of the PNG would raise every existing rect's `y`, and so move every
+sprite. Only width added on the right and rows added on **top** leave each
+existing rect exactly where it was, in Unity's numbers and in its pixels.
+
+- Cell *i* is column `i mod C`, row `i div C`, with row 0 at the **bottom**. Its
+  Unity rect is `(col·w, row·h, w, h)`, which never changes.
+- `C` is fixed when the clip is created: as many cells as fit in 2048 px, at
+  least one. A clip of up to `C` frames is a single strip that widens, and then
+  each new row goes on top. A long sheet therefore reads bottom row first in an
+  image viewer. That is the price of rects that never move.
+- The texture is `min(n, C)·w` wide and `⌈n / C⌉·h` tall, and one cell for an
+  empty clip. Growing copies every existing row unchanged, `addedRows · h` rows
+  lower in the PNG (top-left coordinates), with new transparent pixels around it.
+- A **free cell** is a grid cell that no sprite in the `.meta` occupies, taken
+  lowest index first. A sprite the artist removed from the clip stays in the
+  sheet, because a prefab may still point at it, so its cell is never reused.
+
+### Ids Unity accepts
+
+- **Asset GUIDs** (the PNG and the `.anim`): 32 lower-case hex digits, random,
+  as Unity writes them. Each is checked against every guid the scan knows.
+- **Sprite ids**: minted by the Q309 `.meta` writer (`UnityTextureMetaWriter`),
+  which is reused, not copied. Growing passes every existing sprite back at its
+  own rect, so the writer's identity-by-overlap (Q316) keeps every name and id.
+  The write is refused unless all of them are *kept* and none is *removed*. The
+  `internalID` is a non-zero 32-bit number and the `spriteID` 32 hex digits,
+  which is what Unity 6 writes in the fixture project, where the writer
+  formerly minted 64-bit numbers. Unity reads both. The narrower form is the one
+  it produces.
+- **Proved in Unity, not only by reading YAML**: the end-to-end test grows a
+  sheet from nothing to 1, 3 and 5 frames, and after every refresh asks Unity
+  for the sprite count, each earlier sprite's id, rect and pivot, the clip's
+  keys and timing, and whether a prefab's SpriteRenderer that points at sprite 0
+  still resolves.
+
+### Writing, and what can go wrong part-way
+
+The `.anim` keys come from Q311's timing writer (`UnityAnimWriter`), also
+reused. A grid document's timing is planned like any clip's, three-way against
+the record and the file, with one difference: a drawing with no sprite, or one
+whose sprite is a blank key, that now has ink gets the next free cell instead of
+being reported as unwritable.
+
+Every file is staged beside its original and proved before any is replaced:
+
+- The PNG is decoded again beside the original. Every original pixel must be
+  where growth moved it, every new cell must be the drawing, and everything else
+  in the grown area must be transparent.
+- The `.meta` is read back by the link's own reader. Every old sprite must have
+  its id, rect and pivot, and every new one the rect it was given.
+- The `.anim` is read back as exactly the planned keys.
+
+The renames then run **PNG, `.meta`, `.anim`**, in that order. Upward growth makes
+each prefix safe:
+
+- After the PNG alone, the old `.meta`'s rects still describe the old sprites in
+  the taller texture.
+- After the `.meta`, the new sprites exist but no key uses them yet.
+
+The record follows each file as it lands. If the write stops part-way, the
+artist sees which files landed, and the next write-back takes up from there.
+
+The PNG and the `.meta` must both hash the same at the write as at the preview.
+A sprite added in Unity in between stops the write rather than taking its cell.
+
+### Not in the MVP
+
+- An agent cannot create a clip. Creating files in the game is a write, and
+  writing stays a human step. An agent draws on the clip once it exists and
+  previews the write-back with `preview_write_back`, which lists the new sprites.
+- A new clip is not attached to an Animator or a prefab; the artist drags it on
+  in Unity.
+- Reopening a grown clip from the docker opens it as an ordinary clip, without
+  its grid (Q318). Keep the document to keep growing it.
+
 ## What is deliberately not in this
 
-- **Writing `.anim` files.** Changing timing, adding or removing frames, is a
-  later step with its own question: it needs new sprites in the `.meta`, which
-  means minting ids Unity will accept. Until then a frame added in Lightbox is
-  reported as *not written — the clip has no sprite for it*.
+- **New frames in a sheet the link did not create.** Since Q311 the `.anim`'s
+  keys are written. New frames, which need new sprites in the `.meta`, are
+  written only into a sheet made by *New game clip* (Q318, above). In any other
+  clip a frame added in Lightbox is still reported as *not written — the clip
+  has no sprite for it*.
 - **A live connection to the Unity Editor.** File-level only. Unity notices the
   changed PNG itself.
 - **Other engines.** The record has `engine` so Godot can follow; nothing else
