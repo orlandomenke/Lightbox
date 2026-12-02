@@ -708,6 +708,17 @@ public partial class MainWindow
     }
 
     /// <summary>
+    /// <c>File ▸ New game clip…</c> — a sprite clip that starts empty in the
+    /// linked game (Q315); each write-back grows its sheet. Ungated like
+    /// <i>Slice</i>: without a link the window says where to make one.
+    /// </summary>
+    private async void OnNewGameClipClicked(object? sender, RoutedEventArgs e)
+    {
+        var dialog = new NewGameClipDialog(_vm.GameLinkRoot, _vm.GameClips.CreateClip);
+        await dialog.ShowDialog(this);
+    }
+
+    /// <summary>
     /// <c>File ▸ Export for a game engine…</c> — the entry point Pillar 5 did not have.
     /// </summary>
     /// <remarks>

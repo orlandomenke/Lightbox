@@ -219,8 +219,12 @@ public partial class GameWriteBackDialog : Window
         var ready = plan.Cells.Where(c => c.Status == GameWriteBackStatus.Ready).ToList();
         var undrawn = plan.Cells.Count(c => c.Status == GameWriteBackStatus.NotDrawn);
         var parts = new List<string>();
-        if (ready.Count > 0)
-            parts.Add($"{Count(ready.Count, "sprite")} will be written into {string.Join(", ", ready.Select(c => c.TexturePath).Distinct())}.");
+        var added = ready.Count(c => c.Added);
+        if (added > 0)
+            parts.Add($"{Count(added, "new sprite")} will be added to {string.Join(", ", ready.Where(c => c.Added).Select(c => c.TexturePath).Distinct())}; "
+                + "no sprite already in it moves.");
+        if (ready.Count > added)
+            parts.Add($"{Count(ready.Count - added, "sprite")} will be written into {string.Join(", ", ready.Where(c => !c.Added).Select(c => c.TexturePath).Distinct())}.");
         else if (plan.Refused is null && plan.Timing.Status != GameTimingStatus.Ready) parts.Add("Nothing is ready to write yet.");
         if (plan.Timing.Status == GameTimingStatus.Ready) parts.Add($"The timing will be written into {plan.Timing.Clip}.");
         if (undrawn > 0) parts.Add($"{Count(undrawn, "sprite")} not drawn yet {(undrawn == 1 ? "keeps its" : "keep their")} game picture.");
@@ -241,6 +245,7 @@ public partial class GameWriteBackDialog : Window
             Frames = c.Frames.Count == 1 ? $"Frame {c.Frames[0] + 1}" : $"Frames {string.Join(", ", c.Frames.Select(f => f + 1))}",
             Status = c.Status switch
             {
+                GameWriteBackStatus.Ready when c.Added => "New sprite",
                 GameWriteBackStatus.Ready => "Will be written",
                 GameWriteBackStatus.NotDrawn => "Not drawn yet",
                 GameWriteBackStatus.Skipped => "Not written",
@@ -295,7 +300,8 @@ public partial class GameWriteBackDialog : Window
                 using var stream = File.OpenRead(full);
                 using var rows = PngRows.Open(stream, group.Key);
                 var (picture, w, h, scale) = Sample(rows);
-                foreach (var c in group) Outlined(picture, w, h, c.Cell, scale);
+                // A new sprite's cell is in the sheet as it will be after growing, not this one.
+                foreach (var c in group.Where(c => !c.Added)) Outlined(picture, w, h, c.Cell, scale);
                 using var bmp = Cell(picture, w, h)!;
                 sheets.Add(new GameWriteBackSheet
                 {
@@ -378,10 +384,12 @@ public partial class GameWriteBackDialog : Window
         try
         {
             var result = await Task.Run(() => GameLinkWriteBack.Write(_doc, plan, options));
-            var names = string.Join(", ", result.Written.Select(c => c.Name));
+            var names = string.Join(", ", result.Written.Where(c => !c.Added).Select(c => c.Name));
+            var added = string.Join(", ", result.Written.Where(c => c.Added).Select(c => c.Name));
             _lastWrite = string.Join(" ", new[]
                 {
-                    result.Written.Count == 0 ? null : $"Wrote {names} into {string.Join(", ", result.Textures)}.",
+                    names.Length == 0 ? null : $"Wrote {names} into {string.Join(", ", result.Textures)}.",
+                    added.Length == 0 ? null : $"Added {added} to {string.Join(", ", result.Written.Where(c => c.Added).Select(c => c.TexturePath).Distinct())}.",
                     result.Clip is null ? null : $"Wrote the timing into {result.Clip}.",
                 }.OfType<string>())
                 + (result.Backups.Count == 0 ? "" : $" The original{(result.Backups.Count == 1 ? " is" : "s are")} copied to {Path.GetDirectoryName(result.Backups[0])}.");
