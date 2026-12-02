@@ -410,3 +410,106 @@ the build settled:
 
 Steps 1–3 are where the risk is and are useful on their own via MCP; 4–5 are
 surface.
+
+## The end-to-end test (local-only)
+
+One command runs the whole round trip against a real Unity Editor:
+
+```
+python3 scripts/unity_e2e.py            # --fresh to rebuild the fixture project
+```
+
+It needs Unity 6.5 or later, an active licence and Unity's CLI 1.1 or later
+(`unity`; older CLIs cannot send grouped commands such as `script eval`). It is
+`UnityLinkEndToEndTests` in the App suite, which skips unless
+`LIGHTBOX_UNITY_E2E=1` — so CI, which never sets it, sees a skip and needs no
+Unity. The script sets it and reports a skip as a failure with the reason.
+
+**The game is Unity's own, made on the spot (Q308).** A bare project is created
+once under `%LOCALAPPDATA%\Lightbox\unity-e2e\LightboxLinkE2E` (never in the
+repository). If no Editor is open on it, the test starts a headless one and
+closes it afterwards; one already open is used and left open. Each run, the live
+Editor runs `UnityE2E/MakeFixture.cs` through `unity command script eval`: a
+2×2 sheet of 32-pixel cells (two rows, so a cell written into the wrong row
+shows), sliced through the Sprite Editor's data provider with one off-centre
+pivot, and a 12 fps clip keyed to the four sprites. Each cell also holds a
+transparent pixel that keeps a colour and a half-transparent one, which an
+encoder that premultiplied or normalised would change. The first run spends a
+few minutes on Unity's import; after that a run with no Editor open takes about
+a minute and a half, and with one open about twenty seconds.
+
+The project carries a `.lightbox-e2e-fixture` marker. The test refuses to run
+in a non-empty folder without it, and `--fresh` refuses to delete one, so neither
+can be pointed at a real game. The Pipeline package is pinned (1.0.1). Two runs
+at once share the one fixture and are not supported.
+
+**Then the trip, through the doors an agent and an artist have:**
+
+1. The Game clips docker's `Link` links the project — no tool takes a folder (S2).
+2. `list_game_clips`, `open_game_clip`, `draw_strokes` (a mark on `Hero_2`'s
+   frame) and `preview_write_back`, called as the `LightboxTools` methods over a
+   private pipe to a real `IpcServer` (`PipeBridge.PipeNameOverride`, internal
+   and async-local, so it never reaches the artist's running Lightbox). The
+   preview must report `Hero_2` ready and the other three not drawn, picture
+   exactly one row with the ink on the redraw side only, and write nothing.
+3. The *Write back to game* dialog's own `Preview` and `WriteBack` — there is
+   still no agent-facing write.
+4. Unity reimports (`AssetDatabase.Refresh`), and `UnityE2E/Inspect.cs` reads
+   back what Unity loaded.
+
+**What it proves.** In the texture Unity loads, `Hero_2`'s pixels changed, carry
+the ink and no longer show the old figure; the other sprites' visible pixels did
+not change; every sprite's rect and pivot as Unity's importer holds them are
+unchanged, as is the clip's sprite per key. On disk, `Hero.png.meta` and
+`Run.anim` are byte-identical, and every PNG pixel outside `Hero_2`'s cell is
+unchanged, transparent and half-transparent ones included. Inside the cell
+(located from Unity's rect, not from Lightbox's record), the bar is on the row it
+was drawn on and the corner dot is where it was put, not where a flip or mirror
+would put it. The original sheet is in the backup folder, byte for byte.
+Writing the cell upside down turns the run red (checked by breaking it on
+purpose; Lightbox's own staged-file check refuses the write).
+
+**It also pins today's behaviour that a redraw replaces the cell.** The game's
+figure is gone from both the preview's right-hand side and the written sprite.
+That is the design (only the drawing layer is written), but nothing tells an
+agent or an artist it happens, so an agent that "adds a mark" produces a sprite
+that is only the mark.
+
+**What it found on its first run.** Unity's importer bleeds colour into
+transparent pixels (alpha is transparency), and the bleed crosses sprite
+borders — so redrawing one cell changes its neighbour's *invisible* RGB in the
+loaded texture. That is Unity's import, not the write (the PNG outside the cell
+is untouched), so the in-Unity comparison hashes transparent pixels as clear.
+
+**Real sheets.** `--sheets DIR` (with `--grid FILE=CxR` for a sheet only a grid
+describes) runs the same trip on every PNG in a folder. Each is copied into the
+fixture project and never into the repository. A real sheet has no slicing, so
+the run tries Unity's Automatic, then Lightbox's reference-sheet slicer, then
+the grid. It uses the first that holds up: more than one sprite, none covering
+half the sheet, no overlaps, no more than 2% of the drawing outside every rect,
+and one figure per rect. Then it draws a picture per sheet (`report/` beside the
+fixture). The picture shows Unity's rects and pivots, the edited cell before
+and after, and the clip as a filmstrip aligned on the pivots, so a person can
+judge the cut rather than a count. Outcomes are PASS, NOT SLICEABLE (with
+what each slicer got wrong) and REFUSED (a write the link declines by design).
+
+The first run, on four downloaded sheets, found:
+- Three had no transparency at all. Two had a checkerboard painted into the
+  pixels and one had a white background.
+- On the one real atlas, Unity's Automatic overlapped 31 rects (a halo of
+  near-transparent pixels joins figures), and Lightbox's slicer left 32% of it
+  uncut.
+- An RGB-only PNG is refused, and an opaque-white sheet gets a see-through
+  cell.
+
+Q309 (a self-checking Lightbox slicer that writes the `.meta` once the artist
+confirms) and Q312 (keep a sheet's background) came from that run.
+
+**What it does not prove.** The window and its menu (the dialog is driven, not
+clicked); the stdio MCP server process (the tool methods are called in-process);
+a GUI Editor noticing the change on focus (the test asks for the refresh);
+sheets Unity packs differently (one grid-sliced sheet only); the blocking paths
+(stale, overflow, a sprite shared with a second clip). It also reads where
+`Hero_2`'s cell sits on the canvas from the document's `gameSource`. No tool
+tells an agent that yet, so this is the one step where the test knows more than
+an agent would.

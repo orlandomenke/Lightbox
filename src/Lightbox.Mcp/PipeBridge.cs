@@ -14,6 +14,22 @@ public static class PipeBridge
     public const string PipeName = "lightbox-ipc";
     private const int ConnectTimeoutMs = 1500;
 
+    /// <summary>
+    /// The pipe to call instead, for the calls made from one async flow. For a
+    /// test that hosts its own <c>IpcServer</c> on a private pipe and drives it
+    /// through these same tools (the Unity link's end-to-end test), so nothing
+    /// it sends can reach the artist's running Lightbox. Async-local rather
+    /// than static, so a parallel test is never redirected by it. Internal: no
+    /// client of the shipped server can set it.
+    /// </summary>
+    private static readonly AsyncLocal<string?> NameOverride = new();
+
+    internal static string? PipeNameOverride
+    {
+        get => NameOverride.Value;
+        set => NameOverride.Value = value;
+    }
+
     public static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -37,7 +53,7 @@ public static class PipeBridge
     public static async Task<JsonElement> CallAsync(string op, object? payload, CancellationToken ct)
     {
         await using var pipe = new NamedPipeClientStream(
-            ".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            ".", PipeNameOverride ?? PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         try
         {
             await pipe.ConnectAsync(ConnectTimeoutMs, ct);
