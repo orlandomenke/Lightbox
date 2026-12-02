@@ -481,6 +481,30 @@ borders — so redrawing one cell changes its neighbour's *invisible* RGB in the
 loaded texture. That is Unity's import, not the write (the PNG outside the cell
 is untouched), so the in-Unity comparison hashes transparent pixels as clear.
 
+**Real sheets.** `--sheets DIR` (with `--grid FILE=CxR` for a sheet only a grid
+describes) runs the same trip on every PNG in a folder. Each is copied into the
+fixture project and never into the repository. A real sheet has no slicing, so
+the run tries Unity's Automatic, then Lightbox's reference-sheet slicer, then
+the grid. It uses the first that holds up: more than one sprite, none covering
+half the sheet, no overlaps, no more than 2% of the drawing outside every rect,
+and one figure per rect. Then it draws a picture per sheet (`report/` beside the
+fixture). The picture shows Unity's rects and pivots, the edited cell before
+and after, and the clip as a filmstrip aligned on the pivots, so a person can
+judge the cut rather than a count. Outcomes are PASS, NOT SLICEABLE (with
+what each slicer got wrong) and REFUSED (a write the link declines by design).
+
+The first run, on four downloaded sheets, found:
+- Three had no transparency at all. Two had a checkerboard painted into the
+  pixels and one had a white background.
+- On the one real atlas, Unity's Automatic overlapped 31 rects (a halo of
+  near-transparent pixels joins figures), and Lightbox's slicer left 32% of it
+  uncut.
+- An RGB-only PNG is refused, and an opaque-white sheet gets a see-through
+  cell.
+
+Q309 (a self-checking Lightbox slicer that writes the `.meta` once the artist
+confirms) and Q312 (keep a sheet's background) came from that run.
+
 **What it does not prove.** The window and its menu (the dialog is driven, not
 clicked); the stdio MCP server process (the tool methods are called in-process);
 a GUI Editor noticing the change on focus (the test asks for the refresh);
