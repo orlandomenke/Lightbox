@@ -296,7 +296,8 @@ build settled that the plan above did not:
     a corner case. All three downloaded sheets without transparency had a
     checkerboard painted into the pixels (the run cycle's "white" is a 20 px
     checker of `#ffffff` and `#eeeeee`). Repainting the checker under a redraw
-    was considered and deferred (Q313, a roadmap item with its cost).
+    was considered and deferred (Q313). Q314 replaced it: making the sheet really
+    transparent, its own step offered from the refusal, on the roadmap with its cost.
 - **The proof decodes the written file**, through the reader rather than the
   writer, beside the original — so it checks the encoder as well as the rects.
   `AWrongRectIsCaughtByTheProofAndNothingIsWritten` paints one pixel to the

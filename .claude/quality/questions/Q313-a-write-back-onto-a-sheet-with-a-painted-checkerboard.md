@@ -28,3 +28,6 @@ the game: the game shows a checkerboard round every sprite. Repainting it
 faithfully preserves the fault, and laying a redraw on one of its two colours
 makes it worse. The refusal names the cause and the fix, which is real
 transparency, so the artist knows what to do next.
+
+**Followed by Q314 (2026-12-02):** the roadmap item became making the sheet
+really transparent, in place of repainting the checker.
