@@ -468,7 +468,9 @@ imports, exactly like pressing **＋** twice; taking a projection down never
 touches a laid-out animation.
 
 **What detection actually looks for.** Not gaps in the whole image — the
-drawings themselves. It finds every connected mark on the sheet and then throws
+drawings themselves. Pixels almost fully transparent (alpha 8 of 255 or less) —
+the invisible halo many exported sheets carry round their figures — are not
+marks at all. It finds every connected mark on the sheet and then throws
 away what is not a drawing: specks and watermarks go because they are tiny next
 to a figure, and a title banner goes because a line of text is a fraction of the
 height of a row of figures. What survives is grouped into rows, and each row is

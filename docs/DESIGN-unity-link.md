@@ -209,7 +209,8 @@ The owner's condition (Q300): on a shared sheet, each frame must overwrite
 2. **Check freshness**: re-hash each target cell in the file on disk against
    `sourceHash`. Any mismatch stops the whole write and names the cells.
 3. **Compose** the new texture in memory: start from the file's current bytes,
-   clear each target rect to transparent, paint the new cell. A sprite used by
+   clear each target rect to transparent (on a sheet with no real
+   transparency, to its background colour, below), paint the new cell. A sprite used by
    **another clip too** is listed in the dialog (*"also used by Dash"*) — the
    write is still correct, but the artist should know they are changing two clips.
 4. **Prove it**: diff the composed texture against the original. Every pixel
@@ -259,12 +260,79 @@ build settled that the plan above did not:
   (*"draws 14 px past its cell on the left"*) and stops the write unless the
   artist chooses to clip. Growing needs the `.meta` written, which this never does.
 - **The atlas is streamed, never held**: read by `PngRows`, written by
-  Lightbox's own `PngRowWriter` (8-bit RGBA, adaptive filters). Of the chunks
+  Lightbox's own `PngRowWriter` (8-bit, adaptive filters, RGBA or RGB). Of the chunks
   ahead of the image data, the known colour and physical ones and unknown ones
   marked safe to copy are carried over (PNG spec 14.2); the rest describe the
-  old image data — an APNG's animation control, say — and are dropped. An RGB texture is refused —
-  it cannot hold a cleared cell. Text chunks after the image data are not
-  carried over; Unity does not read them.
+  old image data — an APNG's animation control, say — and are dropped. Text
+  chunks after the image data are not carried over; Unity does not read them.
+- **A sheet with no real transparency keeps its background (Q312).** "No real
+  transparency" means an RGB file, or an RGBA file in which every alpha is 255.
+  On such a sheet a cleared cell would be wrong: a hole in an RGB file cannot be
+  stored at all, and in an RGBA file it is a see-through patch in a sheet the
+  game shows as opaque. So the plan reads the background colour off the sheet's
+  edge: every pixel of the first and last rows and columns that lies outside
+  every sprite's slice must agree within 6 per channel (the slicer's own
+  tolerance), and the first one is used. The slicer reads four corners; a
+  painted checkerboard can put the same square on all four corners, never on its
+  whole edge. Slices are left out because a sprite may touch the edge and a
+  write-back may have inked it: the adversary found a second write-back refused
+  as a "checkerboard" by ink the first had put on a corner. Only when slices
+  cover the whole edge (a grid cut to the edges) do the four corners decide, and
+  then a corner inked by a write does stop the next one. Each Ready cell's pixels are then laid on that
+  colour (unpremultiplied *over*, alpha 255), and the result is what is hashed,
+  pictured, proved and recorded. An RGB file is written back as colour type 2,
+  so `sBIT` and its other chunks still describe it. The plan carries the colour
+  per texture (`GameWriteBackPlan.Backgrounds`), the dialog and
+  `preview_write_back` (`laidOnBackground`) say it, and `Stage` reads the
+  colour again from the rows it rewrites. A sheet repainted after the preview,
+  with its cells untouched so their hashes still match, stops the write.
+  - **One translucent pixel anywhere** counts as real transparency, and the
+    sheet is written exactly as drawn, as before. Judging this needs every row,
+    so the plan reads the whole sheet, not only down to the lowest cell.
+  - **A redraw with no see-through pixel needs no background**: it lands the
+    same whatever surrounds it, so it is written on any opaque sheet, an RGB
+    one included, and only a redraw that is laid on something depends on the
+    colour staying put between preview and write.
+  - **An edge that is not one colour is refused**, with the colours named, and the
+    reason says to re-export it with an alpha channel. On real data this is not
+    a corner case. All three downloaded sheets without transparency had a
+    checkerboard painted into the pixels (the run cycle's "white" is a 20 px
+    checker of `#ffffff` and `#eeeeee`). Repainting the checker under a redraw
+    was considered and deferred (Q313). Q314 replaced it with the cleanup below.
+- **A painted checkerboard can be made really transparent (Q314)**:
+  `GameLinkWriteBack.PlanCleanup` and `Clean`, offered in the dialog beside the
+  refusal (`GameWriteBackPlan.MixedBackground` lists the sheets).
+  - **Recognising it.** `SheetChecker` reads the sheet's four edges. Its two
+    commonest colours must cover three quarters of them, each at least a
+    sixth, and must alternate (at least six changes, on two edges or more).
+    The alternation tells a checker from a sheet split into sky and ground,
+    whose lower half is art.
+  - **Which pixels go.** A pixel is checker when its colour lies within 12 of
+    the line between the two squares. That line runs 35% of their gap past each
+    end, because a JPEG-derived checker rings at every square's edge: on 04.png
+    the ringing was 4% of the background, left as specks when the line stopped
+    at the squares. Only checker pixels joined to the edge through other
+    checker pixels are keyed (a scanline flood over a bit mask), so a white
+    highlight inside a figure stays.
+  - **No square size is fitted.** Colour alone, plus joining the edge, takes
+    the blended seams and the ringing that a fitted pattern would have to model.
+  - **Its own step and its own proof.** It changes pixels outside every cell,
+    so it is never part of a write-back. The artist sees the cleaned sheet
+    first, and the file must hash the same at the write as at the preview.
+    The staged file is decoded beside the original. Every pixel must be
+    byte-identical, or have been opaque checker colour and now be all zero.
+    The count must equal the preview's. Then come the backup and the rename,
+    as for a write-back.
+  - **An RGB sheet comes out RGBA.** That is the only way a PNG holds
+    transparency. `sBIT` is dropped, because it describes the old colour type.
+  - **The record follows.** The cleanup changes the checker inside every cell,
+    so each recorded cell hash that matched the file before moves to the
+    cleaned pixels. The next write-back is checked against the cleaned sheet
+    rather than calling every cell stale.
+  - **On the real sheets:** the run cycle and 04.png come out clean apart from
+    checker enclosed between legs. The explosion keeps the checker inside its
+    glow, which was painted over the pattern and tinted it; the preview shows
+    that, and nothing can key it.
 - **The proof decodes the written file**, through the reader rather than the
   writer, beside the original — so it checks the encoder as well as the rects.
   `AWrongRectIsCaughtByTheProofAndNothingIsWritten` paints one pixel to the
@@ -639,16 +707,32 @@ judge the cut rather than a count. Outcomes are PASS, NOT SLICEABLE (with
 what each slicer got wrong) and REFUSED (a write the link declines by design).
 
 The first run, on four downloaded sheets, found:
-- Three had no transparency at all. Two had a checkerboard painted into the
-  pixels and one had a white background.
+- Three had no transparency at all. All three have a checkerboard painted into
+  the pixels. One, the run cycle, looked white at first: it is an RGBA file
+  whose every alpha is 255, with a faint 20 px checker of `#ffffff` and
+  `#eeeeee` (Q313).
 - On the one real atlas, Unity's Automatic overlapped 31 rects (a halo of
   near-transparent pixels joins figures), and Lightbox's slicer left 32% of it
   uncut.
-- An RGB-only PNG is refused, and an opaque-white sheet gets a see-through
-  cell.
+- An RGB-only PNG was refused, and the opaque run cycle got a see-through
+  cell. Since Q312 and Q313 both are refused, with a reason that names the
+  checkerboard. A sheet with one flat background keeps it.
 
 Q309 (a self-checking Lightbox slicer that writes the `.meta` once the artist
 confirms) and Q312 (keep a sheet's background) came from that run.
+
+**The exported-sheet importer rides along (B511).** The same command also runs
+`TheShippedImporterKeepsOrderAndIdentityAcrossAReimport`, which is not the link
+at all but the other road into Unity: **Export for a game engine** in the Unity
+format, and the `LightboxSheetImporter.cs` it ships. It exports a twelve-frame
+document into `Assets/LightboxE2EImport`, lets Unity compile the script, runs its
+`Import` (`UnityE2E/RunImporter.cs`), points a prefab at `Walker_5`
+(`UnityE2E/ReferenceSprite.cs`), then re-exports with frame 5 recoloured and
+imports again. `UnityE2E/InspectImport.cs` reads back the clip's keys, every
+sprite's id and file id, every `.anim` in the folder and the prefab's sprite.
+The keys must run `_0` to `_11` in order, the ids must not change, the prefab
+must still hold `Walker_5`, and `Walk.anim` must be the only clip, with the
+same GUID.
 
 **What it does not prove.** The window and its menu (the dialog is driven, not
 clicked); the stdio MCP server process (the tool methods are called in-process);

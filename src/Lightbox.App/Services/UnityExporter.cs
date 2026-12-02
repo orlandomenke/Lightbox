@@ -435,11 +435,12 @@ public static class UnityExporter
                 importer.filterMode = FilterMode.Point;
                 importer.mipmapEnabled = false;
 
-                var height = 0;
-                {
-                    var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
-                    if (texture != null) height = texture.height;
-                }
+                // The PNG's own height, not the loaded texture's. Before this import a
+                // sheet is a default texture, which Unity scales to the nearest power
+                // of two, and flipping against that height puts rects off the texture:
+                // Unity drops them without a word (twelve frames came in as eight).
+                int width, height;
+                importer.GetSourceTextureWidthAndHeight(out width, out height);
 
                 // One neutral list, so the version-specific slicing below differs only
                 // in which API it hands these to.
@@ -496,20 +497,37 @@ public static class UnityExporter
                 }
                 provider.InitSpriteEditorDataProvider();
 
+                // What the texture already holds, by name. A re-import of a
+                // re-exported sheet keeps each existing sprite - its id, and with it
+                // every prefab, scene and clip that points at it - and moves only its
+                // rect and pivot. Anything else on it (a 9-slice border set in the
+                // Sprite Editor, say) is kept too.
+                var existing = new Dictionary<string, SpriteRect>();
+                foreach (var held in provider.GetSpriteRects())
+                {
+                    if (!string.IsNullOrEmpty(held.name) && !existing.ContainsKey(held.name)) existing[held.name] = held;
+                }
+
                 var rects = new List<SpriteRect>();
                 foreach (var slice in slices)
                 {
-                    rects.Add(new SpriteRect
+                    SpriteRect rect;
+                    if (!existing.TryGetValue(slice.Name, out rect))
                     {
-                        name = slice.Name,
-                        // A fresh id per rect. The old SpriteMetaData had no such field;
-                        // here it is what Unity keys the sub-asset on, and leaving it
-                        // default makes every sprite collide on the same empty id.
-                        spriteID = GUID.Generate(),
-                        rect = slice.Rect,
-                        alignment = SpriteAlignment.Custom,
-                        pivot = slice.Pivot,
-                    });
+                        rect = new SpriteRect
+                        {
+                            name = slice.Name,
+                            // A fresh id for a sprite that is new. The old SpriteMetaData
+                            // had no such field; here it is what Unity keys the sub-asset
+                            // on, and leaving it default makes every sprite collide on the
+                            // same empty id.
+                            spriteID = GUID.Generate(),
+                        };
+                    }
+                    rect.rect = slice.Rect;
+                    rect.alignment = SpriteAlignment.Custom;
+                    rect.pivot = slice.Pivot;
+                    rects.Add(rect);
                 }
 
                 provider.SetSpriteRects(rects.ToArray());
@@ -534,19 +552,18 @@ public static class UnityExporter
             {
                 if (sheet.unity.clips == null || sheet.unity.clips.Length == 0) return;
 
-                var sprites = new List<Sprite>();
+                // By name, and keyed in the sidecar's order. The names are <sheet>_<i>
+                // with no padding, so sorting them would put _10 before _2.
+                var byName = new Dictionary<string, Sprite>();
                 foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(texturePath))
                 {
-                    if (asset is Sprite s) sprites.Add(s);
+                    if (asset is Sprite s && !byName.ContainsKey(s.name)) byName[s.name] = s;
                 }
-                sprites.Sort((a, b) => a.name.CompareTo(b.name));
-                if (sprites.Count == 0) return;
+                if (byName.Count == 0) return;
 
-                var dir = Path.GetDirectoryName(texturePath);
+                var dir = Path.GetDirectoryName(texturePath).Replace('\\', '/');
                 foreach (var clip in sheet.unity.clips)
                 {
-                    var animation = new AnimationClip { frameRate = 1f / sheet.unity.secondsPerFrame };
-
                     var binding = new EditorCurveBinding
                     {
                         type = typeof(SpriteRenderer),
@@ -555,16 +572,28 @@ public static class UnityExporter
                     };
 
                     var keys = new List<ObjectReferenceKeyframe>();
-                    for (var i = clip.from; i <= clip.to && i < sprites.Count; i++)
+                    for (var i = clip.from; i <= clip.to && i < sheet.unity.sprites.Length; i++)
                     {
+                        Sprite sprite;
+                        if (!byName.TryGetValue(sheet.unity.sprites[i].name, out sprite)) continue;
                         keys.Add(new ObjectReferenceKeyframe
                         {
                             // Seconds from the clip's start, not the sheet's.
                             time = (i - clip.from) * sheet.unity.secondsPerFrame,
-                            value = sprites[i],
+                            value = sprite,
                         });
                     }
                     if (keys.Count == 0) continue;
+
+                    // The clip this importer made last time is updated where it is,
+                    // which keeps its GUID and so every Animator that plays it. A new
+                    // asset beside it ("Run 1.anim") would leave the game playing the
+                    // old frames.
+                    var clipPath = dir + "/" + clip.name + ".anim";
+                    var animation = AssetDatabase.LoadAssetAtPath<AnimationClip>(clipPath);
+                    var made = animation == null;
+                    if (made) animation = new AnimationClip();
+                    animation.frameRate = 1f / sheet.unity.secondsPerFrame;
 
                     AnimationUtility.SetObjectReferenceCurve(animation, binding, keys.ToArray());
 
@@ -572,18 +601,20 @@ public static class UnityExporter
                     settings.loopTime = clip.loop;
                     AnimationUtility.SetAnimationClipSettings(animation, settings);
 
-                    if (clip.events != null && clip.events.Length > 0)
+                    // The sidecar's events replace the clip's, always: an event
+                    // deleted in Lightbox has to leave the clip too.
+                    var events = new List<AnimationEvent>();
+                    if (clip.events != null)
                     {
-                        var events = new List<AnimationEvent>();
                         foreach (var e in clip.events)
                         {
                             events.Add(new AnimationEvent { functionName = e.function, time = e.time });
                         }
-                        AnimationUtility.SetAnimationEvents(animation, events.ToArray());
                     }
+                    AnimationUtility.SetAnimationEvents(animation, events.ToArray());
 
-                    var clipPath = Path.Combine(dir, clip.name + ".anim");
-                    AssetDatabase.CreateAsset(animation, AssetDatabase.GenerateUniqueAssetPath(clipPath));
+                    if (made) AssetDatabase.CreateAsset(animation, clipPath);
+                    else EditorUtility.SetDirty(animation);
                 }
                 AssetDatabase.SaveAssets();
             }

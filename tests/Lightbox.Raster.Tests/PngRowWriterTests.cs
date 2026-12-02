@@ -65,6 +65,51 @@ public class PngRowWriterTests
         Assert.Equal(px, back);
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(37, 23)]
+    [InlineData(700, 300)] // past one IDAT chunk
+    public void AnRgbImageIsWrittenAsRgbAndComesBackExact(int w, int h)
+    {
+        // A sheet that came in RGB goes back out RGB (Q312): rows are handed
+        // over as RGBA, the way the reader gives them, and the alpha is dropped.
+        var px = Noise(w, h, w * 7 + h);
+        for (var i = 3; i < px.Length; i += 4) px[i] = 255;
+        var ms = new MemoryStream();
+        using (var writer = new PngRowWriter(ms, w, h, alpha: false))
+        {
+            for (var y = 0; y < h; y++) writer.WriteRow(px.AsSpan(y * w * 4, w * 4));
+            writer.Finish();
+        }
+        var file = ms.ToArray();
+
+        Assert.Equal(2, file[25]); // colour type 2: truecolour, no alpha
+        using var rows = PngRows.Open(new MemoryStream(file), "t.png");
+        Assert.False(rows.HasAlpha);
+        var row = new byte[w * 4];
+        for (var y = 0; y < h; y++)
+        {
+            Assert.True(rows.ReadRow(row));
+            Assert.True(row.AsSpan().SequenceEqual(px.AsSpan(y * w * 4, w * 4)), $"row {y}");
+        }
+        rows.VerifyChunk();
+
+        using var codec = SKCodec.Create(new MemoryStream(file));
+        var info = new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        using var bmp = new SKBitmap(info);
+        Assert.Equal(SKCodecResult.Success, codec.GetPixels(info, bmp.GetPixels()));
+        var back = new byte[w * h * 4];
+        System.Runtime.InteropServices.Marshal.Copy(bmp.GetPixels(), back, 0, back.Length);
+        Assert.Equal(px, back);
+    }
+
+    [Fact]
+    public void AnRgbImageRefusesARowWithTransparencyRatherThanDroppingIt()
+    {
+        using var writer = new PngRowWriter(new MemoryStream(), 2, 1, alpha: false);
+        Assert.Throws<ArgumentException>(() => writer.WriteRow([1, 2, 3, 255, 4, 5, 6, 254]));
+    }
+
     [Fact]
     public void ChunksBeforeTheImageAreKeptInOrder()
     {

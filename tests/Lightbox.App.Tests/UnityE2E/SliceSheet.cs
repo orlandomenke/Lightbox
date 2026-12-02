@@ -4,7 +4,9 @@
 // sheet and a clip keyed to every sprite, the way an artist would in the
 // Sprite Editor. The arguments arrive in Temp/lightbox-e2e-params.txt
 // (key=value lines): png, clip, and either mode=auto (Unity's Automatic
-// slicing) or rects=x,y,w,h;... in Unity's own coordinates (rows count up).
+// slicing), rects=x,y,w,h;... in Unity's own coordinates (rows count up), or
+// mode=keep: the slicing is already in the .meta — Lightbox wrote it (Q309) —
+// and is left exactly as it is; only the clip is made.
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -18,6 +20,7 @@ var png = args["png"];
 var clipPath = args["clip"];
 static string F(float f) => f.ToString("R", CultureInfo.InvariantCulture);
 
+var keep = args.TryGetValue("mode", out var mode) && mode == "keep";
 AssetDatabase.ImportAsset(png, ImportAssetOptions.ForceSynchronousImport);
 var importer = (TextureImporter)AssetImporter.GetAtPath(png);
 importer.textureType = TextureImporterType.Sprite;
@@ -31,8 +34,16 @@ importer.maxTextureSize = 8192;
 importer.SaveAndReimport();
 var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(png);
 
+var name = Path.GetFileNameWithoutExtension(png);
+var factory = new SpriteDataProviderFactories();
+factory.Init();
+var provider = factory.GetSpriteEditorDataProviderFromObject(importer);
+provider.InitSpriteEditorDataProvider();
+
 Rect[] found;
-if (args.TryGetValue("rects", out var given) && given.Length > 0)
+if (keep)
+    found = provider.GetSpriteRects().Select(r => r.rect).ToArray();
+else if (args.TryGetValue("rects", out var given) && given.Length > 0)
     found = given.Split(';').Select(r => r.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray())
         .Select(v => new Rect(v[0], v[1], v[2], v[3])).ToArray();
 else
@@ -50,11 +61,9 @@ foreach (var r in ordered)
 }
 var rects = rows.SelectMany(row => row.OrderBy(r => r.x)).ToArray();
 
-var name = Path.GetFileNameWithoutExtension(png);
-var factory = new SpriteDataProviderFactories();
-factory.Init();
-var provider = factory.GetSpriteEditorDataProviderFromObject(importer);
-provider.InitSpriteEditorDataProvider();
+if (keep) rects = provider.GetSpriteRects().OrderBy(r => int.Parse(r.name[(r.name.LastIndexOf('_') + 1)..])).Select(r => r.rect).ToArray();
+else
+{
 var spriteRects = rects.Select((r, i) => new SpriteRect
 {
     name = $"{name}_{i}",
@@ -68,6 +77,7 @@ provider.GetDataProvider<ISpriteNameFileIdDataProvider>()
     .SetNameFileIdPairs(spriteRects.Select(r => new SpriteNameFileIdPair(r.name, r.spriteID)).ToList());
 provider.Apply();
 importer.SaveAndReimport();
+}
 
 var sprites = AssetDatabase.LoadAllAssetsAtPath(png).OfType<Sprite>()
     .OrderBy(s => int.Parse(s.name[(s.name.LastIndexOf('_') + 1)..])).ToArray();

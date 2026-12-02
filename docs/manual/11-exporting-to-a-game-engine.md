@@ -160,6 +160,19 @@ tag with the right frame durations and any events you marked. It needs Unity's
 **2D Sprite** package, which every 2D template already has. Lightbox never
 touches Unity's own `.meta` files — Unity owns those.
 
+To change the art, export again over the same sheet and import again. The second
+import **updates** what the first made: each sprite keeps its identity, so
+prefabs, scenes and animators that use it still point at it, and each tag's clip
+(`Run.anim`) is rewritten where it is rather than copied beside itself. The clip's
+frames, timing, looping and events come from Lightbox each time, so an event
+added to that clip by hand in Unity is replaced; anything else on the clip, and
+borders set in the Sprite Editor, are kept. The importer script is written only
+when none is there yet, so an edited one survives — which also means a project
+that has the script from an export before December 2026 keeps that older one,
+which keyed clips of eleven or more frames out of order and duplicated clips on
+re-import. Delete `LightboxSheetImporter.cs` and export again to get the current
+one.
+
 **For Godot** you get the sheet, the sidecar and `lightbox_import.gd`. Put all
 three anywhere under `res://`, open the script in Godot's script editor and run
 it (**File ▸ Run**, or Ctrl+Shift+X): it finds every Lightbox sheet in the
@@ -296,10 +309,116 @@ to the same backup folder first. Things to know:
   their Drawing layer has been retimed, nothing is written at all, because
   their drawings can no longer be matched to their sprites. Reopen the clip.
 
+**A sheet with no real transparency keeps its background.** Some downloaded
+sheets have no see-through pixels at all. Some are saved as RGB, with no alpha
+channel. Others are RGBA files whose every pixel is opaque, sprites on a white
+page, say. On such a sheet the parts of a cell you left empty cannot be made
+see-through. So Lightbox lays your drawing on the sheet's own background colour,
+the colour all round its edge, and an RGB sheet stays RGB. Soft edges blend
+into that colour, the way the game will show them. The window says so under the
+list, with the colour: *Assets/Hero.png has no transparency, so each redraw is
+laid on its background colour, #ffffff, read off its edge.* A sheet with any
+see-through pixel is written exactly as you drew it.
+
+If its edge is not one colour, the sheet is refused, and the window
+gives the colours it found. The usual cause is a checkerboard painted into the
+pixels, the "transparent" pattern an image editor shows, saved as colour. That
+sheet already shows a checkerboard round every sprite in the game.
+
+**Making a checkerboard sheet transparent.** Under the refusal the window offers
+**Make the sheet transparent…**. Press it and Lightbox looks for the checkerboard
+along the sheet's edge: two colours alternating all the way round. If it finds
+one, it shows the sheet as it would come out, names the two colours, says how
+many pixels go and where the original will be copied. Nothing is written yet.
+Check the picture, then press **Write it to the game**, which appears under the
+explanation, to do it.
+
+- Only checkerboard joined to the sheet's edge goes. A white highlight or a grey
+  shadow enclosed by a figure stays, even where it matches a square's colour.
+  The same holds for a patch of checkerboard trapped between a figure's legs.
+- A glow or a shadow that was painted *over* the checkerboard keeps it showing
+  through. The checker under it is tinted, so it is not checker any more, and no
+  tool can tell it from the art. The preview shows where. A sheet like that
+  needs re-exporting from wherever it came from.
+- Edge pixels that were smoothed against the checkerboard keep a faint fringe.
+- The original is copied to Lightbox's own folder first, never into the game
+  project, and the window says where. An RGB sheet is written back as RGBA,
+  the one way a PNG can hold transparency. The `.meta` and `.anim` are not
+  touched.
+- Every clip that uses the sheet changes with it. The clip you have open carries
+  on; any other open clip on that sheet sees its sprites as changed in the game,
+  and needs reopening.
+
+If the edge is not a checkerboard Lightbox recognises, it says so and writes
+nothing. Then the fix is outside Lightbox: re-export the sheet with an alpha
+channel, and reopen the clip.
+
 A write-back changes the clip document too — it remembers what it wrote, so the
 next one can tell your own change from someone else's — so **save the clip
 afterwards**. The command has no key by default; give it one in **Edit ▸
 Configure ▸ Shortcuts** under *File*.
+
+### Slicing a game sheet
+
+A sheet Unity has not been told how to cut — or one its **Automatic** slicing
+gets wrong, joining neighbours through a faint halo — can be cut by Lightbox
+instead. **File ▸ Slice game sheet…** takes a PNG in the linked game (type its
+path, as `Assets/Hero/Hero.png`, or **Browse…**) and shows the cut before
+anything is written:
+
+- **Every sprite boxed**, trimmed to its ink, in reading order: top row first,
+  left to right. New sprites are named as Unity's Sprite Editor names them,
+  `Hero_0`, `Hero_1`, ….
+- **Each pivot** as an amber dot. On a row of figures it sits at the feet — the
+  middle of what touches the ground, not the middle of the box, so a punch or a
+  trail flying out to one side does not drag the body sideways between frames —
+  on the row's **ground**, the amber line under it. The ground is where most of
+  the row stands: a jump stays in the air instead of being stood on the ground
+  (its pivot is below its box, and Unity takes that as it is), and one slash
+  dipping below the feet does not lift everyone else off it.
+- **Effects rows.** A row whose sprites share no ground — fireballs, explosions
+  — has no line, and each pivot sits at its sprite's centre, so a blast grows
+  from where it is rather than hopping as it plays. The window names these rows;
+  if it guessed wrong, set those pivots in Unity's Sprite Editor.
+- **Five checks**, ticked or crossed: no two boxes overlap (so writing one
+  sprite back can never change another); at most 2% of the drawing is left out
+  of every box, counting faint pixels for as little as they show; one figure
+  per box, side by side or stacked; every box trimmed to its ink; and every
+  pivot on its row's ground, worked out again from the boxes (or centred, on an
+  effects row).
+
+Lightbox does not stop at its first try. While a check fails it cuts again with
+other settings — a higher noise floor when a faint halo joins two figures, a
+wider gap when a figure's pieces are left loose, or keeping a detached spark or
+slash apart from the figure beside it — and keeps the first cut that passes
+every check. The window says which it settled on. When nothing passes, it shows
+the closest and the button stays off.
+
+**Write slicing** puts the boxes and pivots into the sheet's `.meta` — the one
+Unity file Lightbox writes, and only the slicing part of it: the sheet becomes
+a *Multiple* sprite texture, its sprite list and the table Unity finds sprites
+by are replaced, and every other setting (compression, filtering, platform
+overrides) is left exactly as Unity wrote it. The old `.meta` is copied to
+Lightbox's own folder first, and the window says where.
+
+**A sheet that is already sliced keeps its sprites' identities.** A clip points
+at a sprite, not at a place on the sheet, so each new box takes the name and
+identity of the old sprite it covers most — when the two share more than half
+of the larger. A clip that showed a figure still shows that figure, now cut
+better; on such a sheet the names are no longer in reading order. Everything
+the write takes away is listed in amber before you press it: old sprites no new
+box covers (a clip that shows one loses that frame), any 9-slice borders,
+custom outlines, physics shapes or skinning rig the old sprites had (they are
+reset to Unity's defaults), and a texture that was not imported as a sprite
+becoming one. Nothing is written if the picture or its `.meta` changed since the
+preview — Unity reimporting, say — and the texture must have been imported by
+Unity once, so that it has a `.meta` at all. **Enter** does not write; only the
+button does.
+
+A sheet with no real transparency — a checkerboard painted into the picture, or
+figures on a white page — is refused: nothing on it says where one sprite ends
+and the next begins. The command has no key by default (*File* in **Edit ▸
+Configure ▸ Shortcuts**).
 
 ## Exporting the rig — DragonBones
 

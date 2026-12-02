@@ -247,6 +247,8 @@
         <MenuItem x:Name="WriteBackToGameMenu" Header="_Write back to game…" Click="OnWriteBackToGameClicked"
                   IsEnabled="{Binding CanWriteBackToGame}"
                   ToolTip.Tip="Put this clip's drawings back over the sprites it was opened from, each into its own cell. Previews first; nothing is written until you press Write back." />
+        <MenuItem x:Name="SliceGameSheetMenu" Header="Sli_ce game sheet…" Click="OnSliceGameSheetClicked"
+                  ToolTip.Tip="Cut a sprite sheet of the linked Unity game into sprites, checked, with each row's feet on one line. Shows the cut first; nothing is written to the .meta until you press Write slicing." />
       </MenuItem>
       <!--
         Ordered things-you-open first, toggles second, preferences last —

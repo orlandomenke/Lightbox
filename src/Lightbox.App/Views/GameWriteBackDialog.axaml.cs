@@ -131,6 +131,7 @@ public partial class GameWriteBackDialog : Window
     {
         if (_doc is null || _writing) return;
         var generation = ++_generation;
+        ShowCleanup(null);   // a cleanup previewed against the last plan is withdrawn until this one lands
         var root = RootBox.Text?.Trim() ?? "";
         _previewedRoot = root;
         WriteButton.IsEnabled = false;
@@ -191,6 +192,7 @@ public partial class GameWriteBackDialog : Window
         TimingText.Text = timing;
         ClipRow.IsVisible = ClipBox.IsChecked == true || (plan?.Cells.Any(c => c.Status == GameWriteBackStatus.Overflow) ?? false);
         WriteButton.IsEnabled = plan?.CanWrite ?? false;
+        ShowCleanup(plan);
         StatusText.Text = string.Join(" ", new[] { _lastWrite, plan is null ? null : Summary(plan) }.OfType<string>());
     }
 
@@ -292,22 +294,7 @@ public partial class GameWriteBackDialog : Window
                 if (full is null || UnityProjectScanner.IsLink(full)) continue;
                 using var stream = File.OpenRead(full);
                 using var rows = PngRows.Open(stream, group.Key);
-                var scale = Math.Min(1.0, Math.Min((double)SheetWidth / rows.Width, (double)SheetHeight / rows.Height));
-                var w = Math.Max(1, (int)(rows.Width * scale));
-                var h = Math.Max(1, (int)(rows.Height * scale));
-                var picture = new byte[w * h * 4];
-                var row = new byte[rows.Width * 4];
-                var next = 0;   // the next picture row to fill
-                for (var y = 0; y < rows.Height && next < h; y++)
-                {
-                    rows.ReadRow(row);
-                    while (next < h && (int)(next / scale) == y)
-                    {
-                        for (var x = 0; x < w; x++)
-                            Buffer.BlockCopy(row, Math.Min(rows.Width - 1, (int)(x / scale)) * 4, picture, (next * w + x) * 4, 4);
-                        next++;
-                    }
-                }
+                var (picture, w, h, scale) = Sample(rows);
                 foreach (var c in group) Outlined(picture, w, h, c.Cell, scale);
                 using var bmp = Cell(picture, w, h)!;
                 sheets.Add(new GameWriteBackSheet
@@ -325,6 +312,36 @@ public partial class GameWriteBackDialog : Window
             }
         }
         return sheets;
+    }
+
+    /// <summary>
+    /// A sheet scaled down to fit (never up) by sampling, read a row at a time so
+    /// a huge atlas costs one row. Pixels <paramref name="clear"/> names come out
+    /// transparent: the sheet as a cleanup would leave it.
+    /// </summary>
+    internal static (byte[] Picture, int W, int H, double Scale) Sample(PngRows rows, Func<int, int, bool>? clear = null)
+    {
+        var scale = Math.Min(1.0, Math.Min((double)SheetWidth / rows.Width, (double)SheetHeight / rows.Height));
+        var w = Math.Max(1, (int)(rows.Width * scale));
+        var h = Math.Max(1, (int)(rows.Height * scale));
+        var picture = new byte[w * h * 4];
+        var row = new byte[rows.Width * 4];
+        var next = 0;   // the next picture row to fill
+        for (var y = 0; y < rows.Height && next < h; y++)
+        {
+            rows.ReadRow(row);
+            while (next < h && (int)(next / scale) == y)
+            {
+                for (var x = 0; x < w; x++)
+                {
+                    var sx = Math.Min(rows.Width - 1, (int)(x / scale));
+                    if (clear?.Invoke(sx, y) != true)
+                        Buffer.BlockCopy(row, sx * 4, picture, (next * w + x) * 4, 4);
+                }
+                next++;
+            }
+        }
+        return (picture, w, h, scale);
     }
 
     private static void Outlined(byte[] picture, int w, int h, SKRectI cell, double scale)
@@ -390,6 +407,8 @@ public partial class GameWriteBackDialog : Window
         RootBox.IsEnabled = !busy;
         BrowseButton.IsEnabled = !busy;
         ClipBox.IsEnabled = !busy;
+        CleanupButton.IsEnabled = !busy;
+        CleanupConfirm.IsEnabled = !busy;
     }
 
     // ---- events --------------------------------------------------------------------
@@ -404,6 +423,7 @@ public partial class GameWriteBackDialog : Window
         ++_generation;
         _plan = null;
         WriteButton.IsEnabled = false;
+        ShowCleanup(null);
     }
 
     /// <summary>Enter in the folder box checks the folder; it never presses Write back.</summary>

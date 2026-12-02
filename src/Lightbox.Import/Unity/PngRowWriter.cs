@@ -4,14 +4,15 @@ using System.IO.Compression;
 namespace Lightbox.Import.Unity;
 
 /// <summary>
-/// Writes an 8-bit RGBA PNG one row at a time, top to bottom — the other half of
+/// Writes an 8-bit RGBA or RGB PNG one row at a time, top to bottom — the other half of
 /// <see cref="PngRows"/>, so a game atlas can be rewritten without ever holding
 /// it whole (Q300 write-back, Q301).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>From the PNG specification (W3C, second edition):</b> colour type 6, bit
-/// depth 8, not interlaced, one zlib stream split across IDAT chunks, each chunk
+/// <b>From the PNG specification (W3C, second edition):</b> colour type 6 (or
+/// 2, for a sheet that came in without an alpha channel and goes back out the
+/// same way, Q312), bit depth 8, not interlaced, one zlib stream split across IDAT chunks, each chunk
 /// CRC'd. Values are written as given — unpremultiplied, no gamma — which is how
 /// <see cref="PngRows"/> hands them back, so a row read and written again is the
 /// same bytes.
@@ -36,6 +37,7 @@ public sealed class PngRowWriter : IDisposable
     private readonly IdatSink _sink;
     private readonly ZLibStream _deflate;
     private readonly int _stride;
+    private readonly int _bpp;
     private byte[] _prior;
     private byte[] _current;
     private readonly byte[][] _candidates;
@@ -45,16 +47,26 @@ public sealed class PngRowWriter : IDisposable
     public int Width { get; }
     public int Height { get; }
 
+    /// <summary>True for colour type 6 (RGBA); false for 2 (RGB).</summary>
+    public bool HasAlpha => _bpp == 4;
+
     /// <param name="target">Receives the file. Left open.</param>
     /// <param name="chunks">Ancillary chunks to place before the image data; IHDR, IDAT and IEND are refused.</param>
-    public PngRowWriter(Stream target, int width, int height, IEnumerable<PngChunk>? chunks = null)
+    /// <param name="alpha">
+    /// False writes colour type 2. Rows are still handed in as RGBA, as
+    /// <see cref="PngRows"/> gives them, and every alpha must be 255: a pixel
+    /// that is not opaque cannot be written without an alpha channel, and is
+    /// refused rather than silently made opaque.
+    /// </param>
+    public PngRowWriter(Stream target, int width, int height, IEnumerable<PngChunk>? chunks = null, bool alpha = true)
     {
         if (width is <= 0 or > PngHeader.MaxSide || height is <= 0 or > PngHeader.MaxSide)
             throw new ArgumentOutOfRangeException(nameof(width), $"{width}×{height} is not a usable PNG size.");
         _target = target;
         Width = width;
         Height = height;
-        _stride = width * 4;
+        _bpp = alpha ? 4 : 3;
+        _stride = width * _bpp;
         _prior = new byte[_stride];
         _current = new byte[_stride];
         _candidates = [.. Enumerable.Range(0, 5).Select(_ => new byte[1 + _stride])];
@@ -64,7 +76,7 @@ public sealed class PngRowWriter : IDisposable
         BinaryPrimitives.WriteUInt32BigEndian(ihdr, (uint)width);
         BinaryPrimitives.WriteUInt32BigEndian(ihdr[4..], (uint)height);
         ihdr[8] = 8;   // bit depth
-        ihdr[9] = 6;   // truecolour with alpha
+        ihdr[9] = (byte)(alpha ? 6 : 2);   // truecolour, with or without alpha
         ihdr[10] = 0;  // deflate
         ihdr[11] = 0;  // adaptive filtering
         ihdr[12] = 0;  // not interlaced
@@ -81,12 +93,22 @@ public sealed class PngRowWriter : IDisposable
         _deflate = new ZLibStream(_sink, CompressionLevel.Optimal, leaveOpen: true);
     }
 
-    /// <summary>The next row, <see cref="Width"/> × 4 bytes of RGBA.</summary>
+    /// <summary>The next row, <see cref="Width"/> × 4 bytes of RGBA, whichever kind is written.</summary>
+    /// <exception cref="ArgumentException">Too short, or, for an RGB image, a pixel that is not opaque.</exception>
     public void WriteRow(ReadOnlySpan<byte> rgba)
     {
         if (_finished || _written >= Height) throw new InvalidOperationException("every row has been written");
-        if (rgba.Length < _stride) throw new ArgumentException("row too short", nameof(rgba));
-        rgba[.._stride].CopyTo(_current);
+        if (rgba.Length < Width * 4) throw new ArgumentException("row too short", nameof(rgba));
+        if (_bpp == 4) rgba[.._stride].CopyTo(_current);
+        else
+            for (int x = 0, s = 0, d = 0; x < Width; x++, s += 4, d += 3)
+            {
+                if (rgba[s + 3] != 255)
+                    throw new ArgumentException($"pixel {x} of row {_written} has alpha {rgba[s + 3]}, and an RGB image has none", nameof(rgba));
+                _current[d] = rgba[s];
+                _current[d + 1] = rgba[s + 1];
+                _current[d + 2] = rgba[s + 2];
+            }
         _deflate.Write(Filter(_current, _written == 0 ? null : _prior));
         (_prior, _current) = (_current, _prior);
         _written++;
@@ -110,7 +132,7 @@ public sealed class PngRowWriter : IDisposable
 
     private ReadOnlySpan<byte> Filter(byte[] row, byte[]? prior)
     {
-        const int bpp = 4;
+        var bpp = _bpp;
         var best = 0;
         var bestScore = long.MaxValue;
         for (var f = 0; f < 5; f++)

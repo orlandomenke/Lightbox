@@ -588,7 +588,11 @@ public static class LightboxTools
         "the game's picture; skipped = cannot be written exactly and is left alone; blocking the whole " +
         "write: stale (changed in Unity since it was opened), conflict (one sprite shown on several frames " +
         "with different drawings), overflow (ink past the cell, sizes in inkPastCell). sharedWith names " +
-        "other clips a ready sprite also changes: tell the artist before they write. The picture has one " +
+        "other clips a ready sprite also changes: tell the artist before they write. laidOnBackground names " +
+        "sheets with no real transparency (colour read off the sheet's corners): the redraw is laid on that " +
+        "colour, so its empty parts and soft edges become it. That is what the game shows; tell the artist, " +
+        "do not treat it as a fault. staysRgb = an RGB file, written back RGB. " +
+        "The picture has one " +
         "row per drawn or blocking sprite, blocking rows first, as listed in pictured: the game's cell " +
         "left, the redraw right, the pivot marked, small cells enlarged by whole pixels; up to 11 rows. " +
         "Only the artist writes, with File > Write back to game.")]
@@ -597,6 +601,32 @@ public static class LightboxTools
         [Description("Leave false unless the artist asked for cut-off ink: true turns ink past a cell from a blocking problem into silent cropping (reported as inkWillBeCut).")] bool clipOverflow = false)
     {
         var result = await PipeBridge.CallAsync("preview_write_back", new { clipOverflow }, ct);
+        var hasImage = result.ValueKind == JsonValueKind.Object
+                       && result.TryGetProperty("pngBase64", out var png) && png.ValueKind == JsonValueKind.String;
+        return hasImage ? [new TextContentBlock { Text = ReportWithoutImage(result) }, ImageBlock(result)]
+                        : [new TextContentBlock { Text = result.GetRawText() }];
+    }
+
+    [McpServerTool(Name = "preview_game_sheet_slicing"), Description(
+        "Shows how Lightbox would cut one PNG sprite sheet of the linked Unity game into sprites; writes nothing. " +
+        "Lightbox has already searched many settings and checked its own cut (checks: no overlapping rects, " +
+        "almost no drawing left uncut, one figure per rect, rects trimmed to ink, each row's pivots on the ground " +
+        "most of it stands on, or centred for a row of effects). If canWrite is false, tell the artist why " +
+        "(refused, the failed checks) and do not call again for the same sheet: retrying cannot help, the sheet " +
+        "needs the artist's eye. If canWrite is true, tell the artist to look at the picture and write it with " +
+        "File > Slice game sheet; report removedCount first if present (a clip showing a removed sprite loses " +
+        "that frame) and never say anything was written. A cell covering a sprite the sheet already has keeps " +
+        "that sprite's name and id (keptCount), so clips keep showing the same figure. rows lists sprites per " +
+        "row and whether pivots are at the feet or centred; sprites (only when there are few) are " +
+        "[x, y from the bottom, width, height, pivotX, pivotY] in Unity's convention, in the order spriteNames gives. " +
+        "The picture is for judging the whole cut (red outlines mean a check failed); the list is the source for " +
+        "single sprites. Errors: no game linked, a path the game does not have, no .meta yet (Unity has not " +
+        "imported it), no real transparency (a painted checkerboard or a white page).")]
+    public static async Task<IEnumerable<ContentBlock>> PreviewGameSheetSlicing(
+        [Description("The sheet's path inside the game, e.g. Assets/Hero/Hero.png, from the artist or from a clip's sprites; it must have a .meta.")] string texture,
+        CancellationToken ct)
+    {
+        var result = await PipeBridge.CallAsync("preview_game_sheet_slicing", new { texture }, ct);
         var hasImage = result.ValueKind == JsonValueKind.Object
                        && result.TryGetProperty("pngBase64", out var png) && png.ValueKind == JsonValueKind.String;
         return hasImage ? [new TextContentBlock { Text = ReportWithoutImage(result) }, ImageBlock(result)]

@@ -29,6 +29,12 @@ public sealed record GameWriteBackOptions
     /// </summary>
     internal Func<SKRectI, SKRectI>? PaintAt { get; init; }
 
+    /// <summary>
+    /// Test seam: keys out these pixels too when a checkerboard is cleaned, so
+    /// the cleanup's proof can be shown to catch a pixel that was not checker.
+    /// </summary>
+    internal Func<int, int, bool>? KeyAlso { get; init; }
+
     /// <summary>Lightbox's own application data, outside every game project.</summary>
     public static string DefaultBackupDirectory() => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lightbox", "write-back");
@@ -135,8 +141,13 @@ public sealed record GameTimingChange(
 public sealed class GameWriteBackPlan
 {
     internal GameWriteBackPlan(string root, string? refused, IReadOnlyList<GameWriteBackCell> cells, IReadOnlyList<string> notes,
-        IReadOnlyDictionary<(string Texture, long Sprite), string> expected, GameTimingChange? timing = null, GameClipEdit? clipEdit = null)
+        IReadOnlyDictionary<(string Texture, long Sprite), string> expected,
+        IReadOnlyDictionary<string, GameWriteBackBackground>? backgrounds = null,
+        IReadOnlyDictionary<string, IReadOnlyList<SKRectI>>? slices = null,
+        GameTimingChange? timing = null, GameClipEdit? clipEdit = null)
     {
+        Slices = slices ?? new Dictionary<string, IReadOnlyList<SKRectI>>(StringComparer.OrdinalIgnoreCase);
+        Backgrounds = backgrounds ?? new Dictionary<string, GameWriteBackBackground>(StringComparer.OrdinalIgnoreCase);
         Timing = timing ?? GameTimingChange.None;
         ClipEdit = clipEdit;
         Root = root;
@@ -158,6 +169,9 @@ public sealed class GameWriteBackPlan
     /// <summary>Anything else worth saying.</summary>
     public IReadOnlyList<string> Notes { get; }
 
+    /// <summary>Every sprite's rect on each texture, top-left pixels, as the plan saw the slicing; the background is read outside them.</summary>
+    internal IReadOnlyDictionary<string, IReadOnlyList<SKRectI>> Slices { get; }
+
     /// <summary>The hash each Ready cell must still have on disk when it is written.</summary>
     internal IReadOnlyDictionary<(string Texture, long Sprite), string> Expected { get; }
 
@@ -167,12 +181,40 @@ public sealed class GameWriteBackPlan
     /// <summary>The <c>.anim</c> rewrite, when <see cref="Timing"/> is Ready.</summary>
     internal GameClipEdit? ClipEdit { get; }
 
+    /// <summary>
+    /// Textures with no real transparency, by path, and the colour each Ready
+    /// cell's redraw is laid on (Q312). Empty for a sheet whose alpha means
+    /// something: those are written exactly as drawn.
+    /// </summary>
+    public IReadOnlyDictionary<string, GameWriteBackBackground> Backgrounds { get; }
+
+    /// <summary>
+    /// Textures refused because they have no real transparency and their edge is
+    /// not one colour, most often a painted checkerboard, which
+    /// <see cref="GameLinkWriteBack.PlanCleanup"/> can make really transparent (Q314).
+    /// </summary>
+    public IReadOnlyList<string> MixedBackground { get; init; } = [];
+
     /// <summary>The cells that stop the write, each with its reason.</summary>
     public IEnumerable<GameWriteBackCell> Blockers => Cells.Where(c => c.Blocks);
 
     /// <summary>True when there is something to write and nothing stops it.</summary>
     public bool CanWrite => Refused is null && !Blockers.Any() && !Timing.Blocks
         && (Cells.Any(c => c.Status == GameWriteBackStatus.Ready) || Timing.Status == GameTimingStatus.Ready);
+}
+
+/// <summary>
+/// The colour a sheet with no real transparency shows around its sprites, read
+/// off its corners — what a redraw on that sheet is laid on (Q312).
+/// </summary>
+/// <param name="AlphaChannel">
+/// True for an RGBA file whose every pixel is opaque; false for an RGB file,
+/// which is written back as RGB.
+/// </param>
+public sealed record GameWriteBackBackground(byte R, byte G, byte B, bool AlphaChannel)
+{
+    /// <summary>The colour as <c>#rrggbb</c>.</summary>
+    public string Hex => $"#{R:x2}{G:x2}{B:x2}";
 }
 
 /// <summary>What a write-back wrote.</summary>
@@ -200,7 +242,7 @@ internal sealed record GameClipEdit(string Path, string Hash, string Text, IRead
 /// and a later rename can be refused after an earlier one landed. The document's
 /// record matches every texture named there.
 /// </summary>
-public sealed class GameWriteBackException(string message, Exception? inner = null) : Exception(message, inner)
+public class GameWriteBackException(string message, Exception? inner = null) : Exception(message, inner)
 {
     /// <summary>Textures already replaced when it stopped, relative to the project; empty almost always.</summary>
     public IReadOnlyList<string> Replaced { get; init; } = [];

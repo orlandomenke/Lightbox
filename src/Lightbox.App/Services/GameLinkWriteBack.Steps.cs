@@ -30,6 +30,15 @@ namespace Lightbox.App.Services;
 /// a rename, after its original is copied outside the project.
 /// </para>
 /// <para>
+/// <b>A sheet with no real transparency keeps its background</b> (Q312). An
+/// RGB file, or an RGBA file whose every pixel is opaque, has nothing a cleared
+/// cell could be: the redraw is laid on the colour its four corners agree on,
+/// and an RGB file is written back RGB. Corners that disagree (a checkerboard
+/// painted into the pixels) leave no one colour to use, and the sheet is
+/// refused with that reason. A sheet with any translucent pixel is written
+/// exactly as drawn, as before.
+/// </para>
+/// <para>
 /// <b>A frame with nothing drawn is left alone</b> — a write-back on a half-done
 /// clip keeps the game's own sprites for the rest, so the game is never broken.
 /// The <c>.meta</c> is never written; the <c>.anim</c> only for its sprite keys,
@@ -41,6 +50,7 @@ public static partial class GameLinkWriteBack
     private static GameWriteBackPlan PlanChecked(Doc doc, UnityProjectIndex index, GameWriteBackOptions options)
     {
         var expected = new Dictionary<(string, long), string>();
+        var slices = new Dictionary<string, IReadOnlyList<SKRectI>>(StringComparer.OrdinalIgnoreCase);
         GameWriteBackPlan Refuse(string why) => new(index.Root, why, [], [], expected);
 
         if (doc.GameSource is not { } source) return Refuse("this document was not opened from a game clip");
@@ -64,7 +74,7 @@ public static partial class GameLinkWriteBack
         if (!Tracked(drawn) && drawn.Frames.Count > 0 && timing.Status == GameTimingStatus.NotWritten)
             return new GameWriteBackPlan(index.Root,
                 "this clip was opened before Lightbox could follow a re-time, and its drawing layer has been re-timed since, so its drawings cannot be matched to their sprites; reopen the clip to write it back",
-                [], notes, expected, timing);
+                [], notes, expected, timing: timing);
 
         // One entry per sprite, with every exposure that shows it. A clip opened
         // since timing write-back finds each sprite's drawing by id, wherever a
@@ -132,6 +142,7 @@ public static partial class GameLinkWriteBack
                 cells.Add(Make(GameWriteBackStatus.Stale, sliced, rect, res.TexturePath, shared));
                 continue;
             }
+            slices[res.TexturePath!] = [.. res.Texture!.Slices.Select(n => SKRectI.Create(n.UnityX, n.Top, n.Width, n.Height))];
 
             // ---- the drawing, at each exposure that shows it ----------------------
             byte[]? pixels = null;
@@ -170,21 +181,30 @@ public static partial class GameLinkWriteBack
         // ---- freshness: each Ready cell's pixels on disk, now ----------------------
         var readyByTexture = cells.Where(x => x.Status == GameWriteBackStatus.Ready)
             .GroupBy(x => x.TexturePath!, StringComparer.OrdinalIgnoreCase).ToList();
+        var backgrounds = new Dictionary<string, GameWriteBackBackground>(StringComparer.OrdinalIgnoreCase);
+        var mixed = new List<string>();
         foreach (var group in readyByTexture)
         {
             string? problem = null;
             Dictionary<long, string>? hashes = null;
             Dictionary<long, byte[]>? current = null;
+            GameWriteBackBackground? background = null;
             try
             {
                 using var stream = File.OpenRead(FullPath(index.Root, group.Key));
                 using var rows = PngRows.Open(stream, group.Key);
                 CheckWritable(rows, group.Key, group.ToList(), options);
-                (hashes, current) = ReadCells(rows, group.ToList());
+                var surround = new SheetSurround(rows, slices.GetValueOrDefault(group.Key) ?? []);
+                (hashes, current) = ReadCells(rows, group.ToList(), surround);
+                // A redraw with no see-through pixel needs no background, so a
+                // sheet without one still takes it, as it always did.
+                try { background = surround.Background(group.Key); }
+                catch (GameWriteBackException) when (group.All(c => Opaque(c.Pixels!))) { background = null; }
             }
             catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or GameWriteBackException)
             {
                 problem = e.Message;
+                if (e is MixedBackgroundException) mixed.Add(group.Key);
             }
             foreach (var cell in group)
             {
@@ -196,6 +216,19 @@ public static partial class GameLinkWriteBack
                 if (problem is not null || hashes![cell.Sprite] != expected[(group.Key, cell.Sprite)])
                     expected.Remove((group.Key, cell.Sprite));
                 if (current is not null) cells[i] = cells[i] with { Current = current[cell.Sprite] };
+                // What is written, and pictured, is the redraw on the sheet's own colour.
+                if (background is not null && cells[i] is { Status: GameWriteBackStatus.Ready, Pixels: { } px } ready)
+                {
+                    var laid = OnBackground(px, background);
+                    cells[i] = ready with { Pixels = laid, Drawn = laid };
+                }
+            }
+            if (background is not null && cells.Any(x => x.Status == GameWriteBackStatus.Ready
+                    && string.Equals(x.TexturePath, group.Key, StringComparison.OrdinalIgnoreCase)))
+            {
+                backgrounds[group.Key] = background;
+                notes.Add($"{group.Key} has no transparency{(background.AlphaChannel ? "" : " (an RGB file, and it stays one)")}, "
+                    + $"so each redraw is laid on its background colour, {background.Hex}, read off its corners");
             }
         }
 
@@ -223,7 +256,7 @@ public static partial class GameLinkWriteBack
             }
         }
 
-        return new GameWriteBackPlan(index.Root, null, cells, notes, expected, timing, clipEdit);
+        return new GameWriteBackPlan(index.Root, null, cells, notes, expected, backgrounds, slices, timing, clipEdit) { MixedBackground = mixed };
     }
 
     private static GameWriteBackResult WriteChecked(Doc doc, GameWriteBackPlan plan, GameWriteBackOptions options)
@@ -369,7 +402,7 @@ public static partial class GameLinkWriteBack
         return index;
     }
 
-    private static string FullPath(string root, string rel)
+    internal static string FullPath(string root, string rel)
     {
         var full = UnityProjectScanner.Inside(root, rel)
             ?? throw new GameWriteBackException($"{rel}: the path leaves the project");
@@ -402,7 +435,7 @@ public static partial class GameLinkWriteBack
     /// even a dangling one, or a folder is refused. The file is then created new,
     /// which fails on anything that appeared in between.
     /// </summary>
-    private static void ClearTemp(string temp, string label)
+    internal static void ClearTemp(string temp, string label)
     {
         var info = new FileInfo(temp);
         if (info.LinkTarget is not null || Directory.Exists(temp))
@@ -438,8 +471,6 @@ public static partial class GameLinkWriteBack
 
     private static void CheckWritable(PngRows rows, string label, List<GameWriteBackCell> cells, GameWriteBackOptions options)
     {
-        if (!rows.HasAlpha)
-            throw new GameWriteBackException($"{label} has no alpha channel, so a cell cannot be cleared to transparent");
         foreach (var c in cells)
             if (c.Cell.Right > rows.Width || c.Cell.Bottom > rows.Height)
                 throw new GameWriteBackException($"{label} is {rows.Width}×{rows.Height}, smaller than {c.Name}'s cell reaches");
@@ -449,19 +480,22 @@ public static partial class GameLinkWriteBack
 
     /// <summary>
     /// Each cell's rows as stored, and their hash — the same bytes, in the same
-    /// order, as opening hashed.
+    /// order, as opening hashed. With a <paramref name="surround"/>, every row is
+    /// read, so the sheet's background is judged on the way.
     /// </summary>
-    private static (Dictionary<long, string> Hashes, Dictionary<long, byte[]> Pixels) ReadCells(PngRows rows, List<GameWriteBackCell> cells)
+    private static (Dictionary<long, string> Hashes, Dictionary<long, byte[]> Pixels) ReadCells(PngRows rows, List<GameWriteBackCell> cells,
+        SheetSurround? surround = null)
     {
         var sha = cells.ToDictionary(c => c.Sprite, _ => IncrementalHash.CreateHash(HashAlgorithmName.SHA256));
         try
         {
             var pixels = cells.ToDictionary(c => c.Sprite, c => new byte[c.Cell.Width * c.Cell.Height * 4]);
-            var bottom = cells.Max(c => c.Cell.Bottom);
+            var bottom = surround is null ? cells.Max(c => c.Cell.Bottom) : rows.Height;
             var row = new byte[rows.Width * 4];
             for (var y = 0; y < bottom; y++)
             {
                 rows.ReadRow(row);
+                surround?.Take(y, row);
                 foreach (var c in cells)
                     if (y >= c.Cell.Top && y < c.Cell.Bottom)
                     {
@@ -550,12 +584,16 @@ public static partial class GameLinkWriteBack
                     if (at.Left < 0 || at.Top < 0 || at.Right > rows.Width || at.Bottom > rows.Height || at.Size != c.Cell.Size)
                         throw new GameWriteBackException($"{label}: {c.Name} would be painted outside the texture");
 
-                using (var writer = new PngRowWriter(output, rows.Width, rows.Height, rows.Chunks.Where(CopiesAcrossARewrite)))
+                // The background again, from the rows being rewritten: a sheet
+                // repainted since the preview would take a redraw laid on the old colour.
+                var surround = new SheetSurround(rows, plan.Slices.GetValueOrDefault(label) ?? []);
+                using (var writer = new PngRowWriter(output, rows.Width, rows.Height, rows.Chunks.Where(CopiesAcrossARewrite), alpha: rows.HasAlpha))
                 {
                     var row = new byte[rows.Width * 4];
                     for (var y = 0; y < rows.Height; y++)
                     {
                         rows.ReadRow(row);
+                        surround.Take(y, row);
                         foreach (var c in cells)
                             if (y >= c.Cell.Top && y < c.Cell.Bottom)
                                 sha[c.Sprite].AppendData(row, c.Cell.Left * 4, c.Cell.Width * 4);
@@ -565,6 +603,16 @@ public static partial class GameLinkWriteBack
                         writer.WriteRow(row);
                     }
                     rows.VerifyChunk();
+                    string now;
+                    try { now = surround.Background(label)?.Hex ?? "transparent"; }
+                    catch (GameWriteBackException) { now = "no one colour"; }
+                    var then = plan.Backgrounds.TryGetValue(label, out var bg) ? bg.Hex : "transparent";
+                    // Fully opaque redraws on a sheet the plan laid nothing on land
+                    // the same whatever surrounds them, so only a laid or
+                    // see-through redraw depends on the background staying put.
+                    var depends = then != "transparent" || cells.Any(c => !Opaque(c.Pixels!));
+                    if (depends && now != then)
+                        throw new GameWriteBackException($"{label}'s background has changed since the preview ({then} then, {now} now); nothing was written");
                     writer.Finish();
                 }
                 output.Flush(flushToDisk: true);
@@ -619,4 +667,125 @@ public static partial class GameLinkWriteBack
         before.VerifyChunk();
         after.VerifyChunk();
     }
+
+    /// <summary>
+    /// <paramref name="rgba"/> (unpremultiplied) laid over an opaque colour:
+    /// what a sheet with no transparency shows for it. Every alpha comes out 255.
+    /// </summary>
+    /// <summary>True when every pixel of <paramref name="rgba"/> has alpha 255.</summary>
+    internal static bool Opaque(byte[] rgba)
+    {
+        for (var i = 3; i < rgba.Length; i += 4)
+            if (rgba[i] != 255) return false;
+        return true;
+    }
+
+    internal static byte[] OnBackground(byte[] rgba, GameWriteBackBackground bg)
+    {
+        var o = new byte[rgba.Length];
+        for (var i = 0; i < rgba.Length; i += 4)
+        {
+            int a = rgba[i + 3], k = 255 - a;
+            o[i] = (byte)((rgba[i] * a + bg.R * k + 127) / 255);
+            o[i + 1] = (byte)((rgba[i + 1] * a + bg.G * k + 127) / 255);
+            o[i + 2] = (byte)((rgba[i + 2] * a + bg.B * k + 127) / 255);
+            o[i + 3] = 255;
+        }
+        return o;
+    }
+
+    /// <summary>
+    /// Judges, a row at a time, whether a sheet has real transparency and, if
+    /// not, what colour surrounds its sprites (Q312): the sheet's edge, the way
+    /// <c>StripSlicer.Occupancy</c> reads a background off its corners.
+    /// </summary>
+    /// <remarks>
+    /// The whole edge rather than four corners, because a painted checkerboard
+    /// can put the same square on every corner it is asked about, and never on
+    /// every pixel of its edge. A pixel inside a slice is a sprite's, and a
+    /// write-back may have inked it, so only the edge outside every slice is
+    /// read; when slices cover all of it (a grid cut to the edges) the four
+    /// corners decide, as the slicer's own reading would.
+    /// </remarks>
+    /// <param name="slices">Every sprite's rect on the sheet, top-left pixels.</param>
+    internal sealed class SheetSurround(PngRows rows, IReadOnlyList<SKRectI> slices)
+    {
+        /// <summary>How far two pixels may differ per channel and still be one colour, as the slicer allows.</summary>
+        private const int Agree = 6;
+
+        private readonly (byte R, byte G, byte B)[] _corners = new (byte, byte, byte)[4];
+        private readonly List<(byte R, byte G, byte B)> _edge = [];   // the first colour, then up to two that disagree with it
+        private bool _edgeSeen;
+        private bool _translucent;
+        private int _seen;
+
+        public void Take(int y, ReadOnlySpan<byte> row)
+        {
+            var w = rows.Width;
+            if (rows.HasAlpha && !_translucent)
+                for (var i = 3; i < w * 4; i += 4)
+                    if (row[i] != 255) { _translucent = true; break; }
+            if (y == 0) { Corner(0, row, 0); Corner(1, row, w - 1); }
+            if (y == rows.Height - 1) { Corner(2, row, 0); Corner(3, row, w - 1); }
+            if (!_translucent)
+            {
+                if (y == 0 || y == rows.Height - 1)
+                    for (var x = 0; x < w; x++) Edge(row, x, y);
+                else
+                {
+                    Edge(row, 0, y);
+                    Edge(row, w - 1, y);
+                }
+            }
+            _seen = Math.Max(_seen, y + 1);
+        }
+
+        private void Corner(int at, ReadOnlySpan<byte> row, int x) => _corners[at] = (row[x * 4], row[x * 4 + 1], row[x * 4 + 2]);
+
+        private void Edge(ReadOnlySpan<byte> row, int x, int y)
+        {
+            if (_edge.Count >= 3) return;   // already known to disagree, with colours to name
+            foreach (var s in slices)
+                if (s.Contains(x, y)) return;
+            var c = (row[x * 4], row[x * 4 + 1], row[x * 4 + 2]);
+            _edgeSeen = true;
+            if (_edge.Count == 0 || _edge.TrueForAll(e => !Near(e, c))) _edge.Add(c);
+        }
+
+        private static bool Near((byte R, byte G, byte B) a, (byte R, byte G, byte B) b) =>
+            Math.Abs(a.R - b.R) <= Agree && Math.Abs(a.G - b.G) <= Agree && Math.Abs(a.B - b.B) <= Agree;
+
+        private static string Hex((byte R, byte G, byte B) c) => $"#{c.R:x2}{c.G:x2}{c.B:x2}";
+
+        /// <summary>
+        /// Null for a sheet with real transparency (any pixel not fully opaque),
+        /// which is written as drawn; otherwise the colour its edge agrees on.
+        /// </summary>
+        /// <exception cref="GameWriteBackException">No transparency, and the edge is not one colour.</exception>
+        public GameWriteBackBackground? Background(string label)
+        {
+            if (_seen < rows.Height) throw new InvalidOperationException("the sheet was not read to its last row");
+            if (_translucent) return null;
+            List<(byte R, byte G, byte B)> found = _edgeSeen ? _edge : [.. _corners.Aggregate(new List<(byte, byte, byte)>(), (l, c) =>
+            {
+                if (l.Count == 0 || l.TrueForAll(e => !Near(e, c))) l.Add(c);
+                return l;
+            })];
+            if (found.Count > 1)
+                throw new MixedBackgroundException($"{label} has no transparency{(rows.HasAlpha ? "" : " (an RGB file, with no alpha channel)")} "
+                    + $"and the colours round its edge disagree ({string.Join(", ", found.Select(Hex))}{(found.Count >= 3 ? ", …" : "")}), "
+                    + "a checkerboard painted into the pixels, say, so there is no one background colour to lay a redraw on. "
+                    + "If it is a checkerboard, the write-back window can make it really transparent; "
+                    + "or re-export it with an alpha channel and reopen the clip");
+            var bg = found[0];
+            return new GameWriteBackBackground(bg.R, bg.G, bg.B, rows.HasAlpha);
+        }
+    }
 }
+
+/// <summary>
+/// A sheet with no real transparency whose edge is not one colour: no background
+/// to lay a redraw on. The plan lists such sheets in
+/// <see cref="GameWriteBackPlan.MixedBackground"/>, where a checkerboard can be offered its cleanup (Q314).
+/// </summary>
+public sealed class MixedBackgroundException(string message) : GameWriteBackException(message);

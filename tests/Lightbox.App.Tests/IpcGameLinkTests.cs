@@ -192,6 +192,37 @@ public class IpcGameLinkTests : BrushStateIsolated
     }
 
     [AvaloniaFact]
+    public async Task ThePreviewNamesASheetWhoseRedrawIsLaidOnItsBackground()
+    {
+        // Q312: an RGB sheet with a white surround takes a redraw on white.
+        using var p = OpaqueHero(rgb: true, (_, _) => Paper);
+        var (vm, api) = await Linked(p);
+        Assert.True((await api.HandleAsync(Req("open_game_clip", new { clip = "Assets/Hero/Run.anim" }))).Ok);
+        Fill(vm.Doc, 0, OnCanvas(vm.Doc, 201), Ink);
+
+        var report = (await api.HandleAsync(Req("preview_write_back"))).Payload!.Value;
+
+        var bg = Assert.Single(report.GetProperty("laidOnBackground").EnumerateArray());
+        Assert.Equal("Assets/Hero.png", bg.GetProperty("texture").GetString());
+        Assert.Equal("#ffffff", bg.GetProperty("colour").GetString());
+        Assert.True(bg.GetProperty("staysRgb").GetBoolean());
+        Assert.Contains(report.GetProperty("notes").EnumerateArray(), n => n.GetString()!.Contains("#ffffff"));
+    }
+
+    [AvaloniaFact]
+    public async Task ASheetWithRealTransparencyHasNoBackgroundInThePreview()
+    {
+        using var p = Hero();
+        var (vm, api) = await Linked(p);
+        Assert.True((await api.HandleAsync(Req("open_game_clip", new { clip = "Assets/Hero/Run.anim" }))).Ok);
+        Fill(vm.Doc, 0, OnCanvas(vm.Doc, 201), Ink);
+
+        var report = (await api.HandleAsync(Req("preview_write_back"))).Payload!.Value;
+
+        Assert.False(report.TryGetProperty("laidOnBackground", out _)); // absent, not empty
+    }
+
+    [AvaloniaFact]
     public async Task ThePreviewWritesNothing()
     {
         using var p = Hero();

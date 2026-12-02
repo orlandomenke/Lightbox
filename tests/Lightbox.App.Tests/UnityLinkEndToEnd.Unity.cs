@@ -207,6 +207,17 @@ internal sealed class UnityEditorSession : IAsyncDisposable
         if (!said.Contains("refreshed")) throw new InvalidOperationException("Unity did not confirm the refresh: " + said);
     }
 
+    /// <summary>
+    /// Waits out a script compile and domain reload — after a refresh that
+    /// brought in a new script, the next eval would otherwise land mid-reload.
+    /// </summary>
+    public async Task UntilReady()
+    {
+        var status = await Json(TimeSpan.FromMinutes(6), "status", "--until-ready", "--project-path", Project, "--timeout", "300");
+        if (!status.GetProperty("success").GetBoolean())
+            throw new InvalidOperationException($"The Unity Editor did not come back ready: {status}");
+    }
+
     public async Task<string> EvalCode(string code)
     {
         var (exit, stdout, stderr) = await Run(TimeSpan.FromMinutes(5),

@@ -306,7 +306,7 @@ public static class UnityProjectScanner
     /// reported length says (S1): a length is metadata, the read is the limit.
     /// </summary>
     /// <exception cref="FormatException">Past the limit.</exception>
-    internal static string ReadBounded(string path, long max, string label)
+    public static string ReadBounded(string path, long max, string label)
     {
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 81920);
         using var ms = new MemoryStream();
