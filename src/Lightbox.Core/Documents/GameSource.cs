@@ -120,6 +120,14 @@ public sealed class GameSourceFrame
     /// <summary>SHA-256 of the cell's pixels as read, lower-case hex.</summary>
     public string? SourceHash { get; set; }
 
+    /// <summary>
+    /// The id of the drawing-layer drawing made for this exposure, so a re-time
+    /// or a cel drag can be followed back to its sprite (Q311). Null, and absent
+    /// from the file, on a record made before timing write-back, and on every
+    /// track but the drawn one.
+    /// </summary>
+    public string? Drawing { get; set; }
+
     public GameSourceFrame Clone()
     {
         var copy = (GameSourceFrame)MemberwiseClone();

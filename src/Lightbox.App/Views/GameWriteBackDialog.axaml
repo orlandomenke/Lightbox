@@ -26,6 +26,12 @@
       <TextBlock x:Name="PlanNoticeText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" />
     </Border>
 
+    <!-- The clip's timing, when the drawing layer's holds or order differ
+         from the game's: what changes in the .anim, or why it is left alone. -->
+    <Border x:Name="TimingPanel" Classes="notice" IsVisible="False">
+      <TextBlock x:Name="TimingText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" />
+    </Border>
+
     <!-- The fix for a sheet with a checkerboard painted into it (Q314), offered
          where the refusal is. The offer only shows the sheet as it would be,
          below. The write is a second, separate control under the explanation,

@@ -195,6 +195,40 @@ public class GameWriteBackDialogTests : IDisposable
         Assert.True(Find<Button>(d, "WriteButton").IsEnabled);
     }
 
+    [AvaloniaFact]
+    public async Task ATimingChangeIsSaidAboveTheSpritesAndIsEnoughToWrite()
+    {
+        using var p = Hero();
+        var doc = Open(p);
+        var layer = doc.Scene.Layers.First(l => l.Id == doc.GameSource!.Tracks[0].DrawingLayerId);
+        (layer.Cels[2].Frame, layer.Cels[3].Frame) = (layer.Cels[3].Frame, layer.Cels[2].Frame);
+        var d = Dialog(doc, p.Root);
+        await d.Preview();
+
+        Assert.True(Find<Border>(d, "TimingPanel").IsVisible);
+        var said = Find<TextBlock>(d, "TimingText").Text!;
+        Assert.Contains("Run.anim", said);
+        Assert.Contains("instead of Hero_2", said);
+        Assert.True(Find<Button>(d, "WriteButton").IsEnabled);
+
+        await d.WriteBack();
+        Assert.Contains("Run.anim", Find<TextBlock>(d, "StatusText").Text);
+        // Written: the next preview has no timing to show.
+        Assert.False(Find<Border>(d, "TimingPanel").IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task UnchangedTimingShowsNoTimingPanel()
+    {
+        using var p = Hero();
+        var doc = Open(p);
+        Fill(doc, 0, OnCanvas(doc, 201), Ink);
+        var d = Dialog(doc, p.Root);
+        await d.Preview();
+
+        Assert.False(Find<Border>(d, "TimingPanel").IsVisible);
+    }
+
     // ---- what it writes ----------------------------------------------------------
 
     [AvaloniaFact]

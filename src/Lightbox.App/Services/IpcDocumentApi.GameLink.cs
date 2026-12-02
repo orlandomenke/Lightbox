@@ -323,6 +323,23 @@ public sealed partial class IpcDocumentApi
                 InkWillBeCut = c.Overflow != default && c.Status == GameWriteBackStatus.Ready ? true : (bool?)null,
             }).ToList(),
             Notes = plan.Notes.Select(n => Scrub(n, root)).ToList(),
+            // The clip's timing (Q311): what the drawing layer's holds and order
+            // would change in the .anim, as 0-based frames like the sprites'.
+            Timing = new
+            {
+                Status = plan.Timing.Status switch
+                {
+                    GameTimingStatus.Ready => "ready",
+                    GameTimingStatus.NotWritten => "notWritten",
+                    GameTimingStatus.Stale => "stale",
+                    _ => "unchanged",
+                },
+                Reason = plan.Timing.Reason is null ? null : Scrub(plan.Timing.Reason, root),
+                plan.Timing.Clip,
+                Changes = plan.Timing.Changes.Select(c => Scrub(c, root)).ToList(),
+                Before = plan.Timing.Before.Select(e => new { e.Start, e.Length, e.Sprite }).ToList(),
+                After = plan.Timing.After.Select(e => new { e.Start, e.Length, e.Sprite }).ToList(),
+            },
             // Sheets with no real transparency (Q312): the redraw is laid on this colour, not left see-through.
             LaidOnBackground = plan.Backgrounds.Count == 0 ? null : plan.Backgrounds.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).Select(kv => new
             {
@@ -339,6 +356,13 @@ public sealed partial class IpcDocumentApi
                 plan.CanWrite
                     ? "The artist writes with File > Write back to game, which shows this same check and asks first."
                     : "Nothing can be written until the sprites that block it are dealt with.",
+                plan.Timing.Status switch
+                {
+                    GameTimingStatus.Ready => $"Writing would also rewrite the clip's timing to the drawing layer's ({plan.Timing.Changes.Count} change{(plan.Timing.Changes.Count == 1 ? "" : "s")}).",
+                    GameTimingStatus.NotWritten => "The clip's timing differs from the drawing layer's but would not be written; timing.reason says why.",
+                    GameTimingStatus.Stale => "The clip's timing was changed in Unity as well as here, so nothing can be written until the clip is reopened.",
+                    _ => null,
+                },
                 shared.Count == 0 ? null
                     : $"Writing would also change {string.Join(", ", shared)}, which show some of the same sprites: tell the artist before they write.",
             }.OfType<string>()),

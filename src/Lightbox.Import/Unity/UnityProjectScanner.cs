@@ -64,6 +64,9 @@ public sealed class UnityProjectIndex
     /// <summary>Every clip with at least one sprite track, in path order.</summary>
     public IReadOnlyList<UnityClipEntry> Clips { get; }
 
+    /// <summary>The size cap every file of this project is read under (S1).</summary>
+    public long MaxFileBytes => _maxFileBytes;
+
     /// <summary>Clips that could not be read, each with why.</summary>
     public IReadOnlyList<UnityScanProblem> Problems { get; }
 
