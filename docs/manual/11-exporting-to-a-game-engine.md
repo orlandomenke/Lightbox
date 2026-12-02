@@ -259,14 +259,61 @@ stays off until it is resolved. When you press it, Lightbox rewrites the sheet
 beside the original, decodes the result again and refuses unless every pixel
 outside your cells is byte-for-byte what it was; only then does it replace the
 sheet. The original is copied first to Lightbox's own folder, never into the
-game project, and the window says where. The `.meta` and `.anim` files are
-never touched, so Unity's clips, controllers and prefabs need nothing — Unity
+game project, and the window says where. Write-back never touches the `.meta`
+or `.anim` files, so Unity's clips, controllers and prefabs need nothing — Unity
 reimports the picture when you switch back to it.
 
 A write-back changes the clip document too — it remembers what it wrote, so the
 next one can tell your own change from someone else's — so **save the clip
 afterwards**. The command has no key by default; give it one in **Edit ▸
 Configure ▸ Shortcuts** under *File*.
+
+### Slicing a game sheet
+
+A sheet Unity has not been told how to cut — or one its **Automatic** slicing
+gets wrong, joining neighbours through a faint halo — can be cut by Lightbox
+instead. **File ▸ Slice game sheet…** takes a PNG in the linked game (type its
+path, as `Assets/Hero/Hero.png`, or **Browse…**) and shows the cut before
+anything is written:
+
+- **Every sprite boxed**, trimmed to its ink, in reading order: top row first,
+  left to right. The sprites are named as Unity's Sprite Editor names them,
+  `Hero_0`, `Hero_1`, ….
+- **Each row's ground** as an amber line under it, and each pivot as an amber
+  dot on it. A row is usually one animation, and every pivot in it sits on the
+  row's lowest foot — so a jump stays in the air instead of being stood on the
+  ground, and a crouch does not bob. A figure in the air has its pivot below its
+  box; Unity takes that as it is.
+- **Five checks**, ticked or crossed: no two boxes overlap (so writing one
+  sprite back can never change another); at most 2% of the drawing is left out
+  of every box, counting faint pixels for as little as they show; one figure
+  per box, side by side or stacked; every box trimmed to its ink; and every
+  pivot in a row on the same line.
+
+Lightbox does not stop at its first try. While a check fails it cuts again with
+other settings — a higher noise floor when a faint halo joins two figures, a
+wider gap when a figure's pieces are left loose, or keeping a detached spark or
+slash apart from the figure beside it — and keeps the first cut that passes
+every check. The window says which it settled on. When nothing passes, it shows
+the closest and the button stays off.
+
+**Write slicing** puts the boxes and pivots into the sheet's `.meta` — the one
+Unity file Lightbox writes, and only the slicing part of it: the sheet becomes
+a *Multiple* sprite texture, its sprite list and the table Unity finds sprites
+by are replaced, and every other setting (compression, filtering, platform
+overrides) is left exactly as Unity wrote it. The old `.meta` is copied to
+Lightbox's own folder first. A sprite that keeps its name keeps its identity, so
+a clip that already shows it still does; a sprite the new cut no longer has is
+named in amber before you write, because a clip that shows one loses that frame.
+Custom outlines and physics shapes on the sheet's sprites are reset to Unity's
+defaults. Nothing is written if the picture or its `.meta` changed since the
+preview — Unity reimporting, say — and the texture must have been imported by
+Unity once, so that it has a `.meta` at all.
+
+A sheet with no real transparency — a checkerboard painted into the picture, or
+figures on a white page — is refused: nothing on it says where one sprite ends
+and the next begins. The command has no key by default (*File* in **Edit ▸
+Configure ▸ Shortcuts**).
 
 ## Exporting the rig — DragonBones
 

@@ -244,7 +244,7 @@ public static class GameSheetSlice
     /// <summary>One sentence on how the slicing was found, for the dialog and the agent.</summary>
     public static string HowFound(GameSheetSlicing s)
     {
-        if (s.Refused is not null) return "";
+        if (s.Refused is not null || s.Attempts.Count == 0) return "";
         var n = s.Attempts.Count;
         var settings = $"noise floor {s.Settings.AlphaFloor}, gap {s.Settings.Gap} px, detached parts {(s.Settings.MergeDetached ? "joined to their figure" : "kept apart")}";
         return n == 1 ? $"Found first time ({settings})."
