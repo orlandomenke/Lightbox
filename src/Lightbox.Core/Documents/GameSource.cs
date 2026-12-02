@@ -46,11 +46,53 @@ public sealed class GameSource
     /// <summary>One per renderer the clip drives.</summary>
     public List<GameSourceTrack> Tracks { get; set; } = [];
 
+    /// <summary>
+    /// The grid of a sheet Lightbox made with <i>New game clip</i>, which a
+    /// write-back may grow with new sprites (Q315, Q318). Null, and absent from
+    /// the file, on every clip opened from the game.
+    /// </summary>
+    public GameSourceGrid? Grid { get; set; }
+
     /// <summary>A copy holding no reference in common with this one.</summary>
     public GameSource Clone()
     {
         var copy = (GameSource)MemberwiseClone();
         copy.Tracks = Tracks.Select(t => t.Clone()).ToList();
+        copy.Grid = Grid?.Clone();
+        return copy;
+    }
+}
+
+/// <summary>
+/// A grown sheet's fixed-cell grid (Q319): cell <c>i</c> is column
+/// <c>i mod Columns</c>, row <c>i div Columns</c>, row 0 at the texture's
+/// bottom, so no rect moves when the sheet grows.
+/// </summary>
+public sealed class GameSourceGrid
+{
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Unknown { get; set; }
+
+    /// <summary>The sheet's guid.</summary>
+    public string Texture { get; set; } = "";
+
+    /// <summary>The sheet's file, relative to the project root, as it was created.</summary>
+    public string TexturePath { get; set; } = "";
+
+    public int CellWidth { get; set; }
+
+    public int CellHeight { get; set; }
+
+    /// <summary>Cells in a full row, fixed when the clip was created.</summary>
+    public int Columns { get; set; }
+
+    /// <summary>Every new sprite's pivot, normalised as Unity stores it: x from the left, y up from the bottom.</summary>
+    public double[] Pivot { get; set; } = [0.5, 0];
+
+    public GameSourceGrid Clone()
+    {
+        var copy = (GameSourceGrid)MemberwiseClone();
+        copy.Pivot = (double[])Pivot.Clone();
         return copy;
     }
 }

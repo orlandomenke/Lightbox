@@ -90,9 +90,6 @@ public static class UnityNewClip
         throw new InvalidOperationException("no unused guid found");
     }
 
-    /// <summary>A time as Unity spells it: the shortest text that round-trips the float it stores.</summary>
-    private static string Time(double seconds) => ((float)seconds).ToString("R", CultureInfo.InvariantCulture);
-
     private static string F(double v) => (v == 0 ? 0 : v).ToString("R", CultureInfo.InvariantCulture);
 
     private static byte[] EmptySheet(int w, int h)
@@ -186,7 +183,7 @@ public static class UnityNewClip
         "  m_AnimationClipSettings:\n" +
         "    serializedVersion: 2\n    m_AdditiveReferencePoseClip: {fileID: 0}\n    m_AdditiveReferencePoseTime: 0\n" +
         "    m_StartTime: 0\n" +
-        $"    m_StopTime: {Time(1 / s.SampleRate)}\n" +
+        $"    m_StopTime: {UnityAnimWriter.Time(1 / s.SampleRate)}\n" +
         "    m_OrientationOffsetY: 0\n    m_Level: 0\n    m_CycleOffset: 0\n    m_HasAdditiveReferencePose: 0\n" +
         $"    m_LoopTime: {(s.Loop ? 1 : 0)}\n" +
         "    m_LoopBlend: 0\n    m_LoopBlendOrientation: 0\n    m_LoopBlendPositionY: 0\n    m_LoopBlendPositionXZ: 0\n" +

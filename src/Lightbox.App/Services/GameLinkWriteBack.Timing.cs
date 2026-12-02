@@ -88,8 +88,23 @@ public static partial class GameLinkWriteBack
             if ((i < firstMapped || i > lastMapped) && Blank(s.Drawing)) continue;
             return (Not($"not written — the clip has no sprite for it: frame {s.Start + 1} is a new drawing. New frames come later, so the clip's timing is left as it is"), null);
         }
-        var ours = shown.Skip(firstMapped).Take(lastMapped - firstMapped + 1)
-            .Select(s => new UnityExposure(s.Start, s.Length, RefOf(s.Record!))).ToList();
+        var mapped = shown.Skip(firstMapped).Take(lastMapped - firstMapped + 1).ToList();
+        var ours = mapped.Select(s => new UnityExposure(s.Start, s.Length, RefOf(s.Record!))).ToList();
+        return ClipTiming(source, drawn, baseline, ours, mapped.Select(s => (s.Drawing.Id, s.Start, s.Length)).ToList(), index, notes, Name);
+    }
+
+    /// <summary>
+    /// The three-way half of planning a clip's timing, shared with a grown
+    /// sheet's (Q315): <paramref name="ours"/> against the record's
+    /// <paramref name="baseline"/> and the file as it is now.
+    /// </summary>
+    /// <param name="frames">Per key in <paramref name="ours"/>, the drawing shown: what the record becomes once the clip lands.</param>
+    private static (GameTimingChange Timing, GameClipEdit? Edit) ClipTiming(GameSource source, GameSourceTrack drawn,
+        List<UnityExposure> baseline, List<UnityExposure> ours, List<(string Drawing, int Start, int Length)> frames,
+        UnityProjectIndex index, List<string> notes, Func<UnitySpriteRef?, string> Name)
+    {
+        List<GameTimingExposure> Named(IEnumerable<UnityExposure> e) => e.Select(x => new GameTimingExposure(x.Start, x.Length, x.Sprite is null ? null : Name(x.Sprite))).ToList();
+        GameTimingChange Not(string why) => new(GameTimingStatus.NotWritten, why, source.Clip, [], Named(baseline), Named(baseline));
 
         // ---- theirs: the file, now -------------------------------------------------------
         byte[] bytes;
@@ -144,8 +159,6 @@ public static partial class GameLinkWriteBack
         var clipLength = ours[^1].Start + ours[^1].Length;
         foreach (var t in EventTimes(text).Where(t => t * RateOf(text) > clipLength + 1e-3))
             notes.Add(FormattableString.Invariant($"an event at {t:0.###}s is past the clip's new end; Unity keeps it, and it never fires"));
-        var frames = shown.Skip(firstMapped).Take(lastMapped - firstMapped + 1)
-            .Select(s => (s.Drawing.Id, s.Start, s.Length)).ToList();
         return (new GameTimingChange(GameTimingStatus.Ready, null, source.Clip, changes, before, after),
             new GameClipEdit(source.Clip, Convert.ToHexStringLower(SHA256.HashData(bytes)), edit.Text, ours, frames));
     }
@@ -258,15 +271,21 @@ public static partial class GameLinkWriteBack
     /// of the record its drawing was made for — as it is now, so a hash a
     /// texture's write just updated is kept.
     /// </summary>
-    private static void RecordTiming(GameSourceTrack drawn, GameClipEdit edit)
+    /// <param name="added">
+    /// A grown sheet's new sprites, by the drawing each was made for (Q315),
+    /// which the record had no entry for. A drawing in neither is a blank key.
+    /// </param>
+    private static void RecordTiming(GameSourceTrack drawn, GameClipEdit edit, IReadOnlyDictionary<string, GameSourceFrame>? added = null)
     {
         var byId = new Dictionary<string, GameSourceFrame>(StringComparer.Ordinal);
         foreach (var f in drawn.Frames)
             if (f.Drawing is { } id) byId.TryAdd(id, f);
+        if (added is not null)
+            foreach (var (id, f) in added) byId[id] = f;
         var frames = new List<GameSourceFrame>(edit.Frames.Count);
         foreach (var (drawing, start, length) in edit.Frames)
         {
-            if (!byId.TryGetValue(drawing, out var from)) continue;
+            var from = byId.GetValueOrDefault(drawing) ?? new GameSourceFrame();
             var copy = from.Clone();
             copy.Start = start;
             copy.Length = length;

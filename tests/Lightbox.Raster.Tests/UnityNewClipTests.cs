@@ -75,6 +75,21 @@ public class UnityNewClipTests
     }
 
     [Fact]
+    public void Growth_can_key_new_sprites_into_the_new_clip_with_their_holds()
+    {
+        var files = UnityNewClip.Make(Spec(), Png, Anim);
+        var a = new UnitySpriteRef(Png, 101);
+        var b = new UnitySpriteRef(Png, -202);
+        var edit = UnityAnimWriter.WithSpriteKeys(files.Anim, "Walk.anim", [new(0, 2, a), new(2, 3, b)]);
+
+        Assert.True(edit.Changed);
+        var clip = UnityAnimReader.Read(edit.Text, "Walk.anim");
+        Assert.Equal([new UnityExposure(0, 2, a), new UnityExposure(2, 3, b)],
+            UnityClipTiming.Exposures(clip.Tracks.Single(), clip.SampleRate, clip.StopTime).Exposures);
+        Assert.Contains($"    pptrCurveMapping:\n    - {{fileID: 101, guid: {Png}, type: 3}}\n    - {{fileID: -202, guid: {Png}, type: 3}}\n", edit.Text);
+    }
+
+    [Fact]
     public void A_new_asset_guid_is_32_lower_case_hex_digits_and_never_one_the_project_has()
     {
         var taken = new HashSet<string>();
