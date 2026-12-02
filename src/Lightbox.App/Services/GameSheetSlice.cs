@@ -12,6 +12,8 @@ namespace Lightbox.App.Services;
 /// <param name="Rgba">The sheet's pixels, for the picture; null when it could not be read.</param>
 /// <param name="Meta">The <c>.meta</c> as it would be written; null when it cannot be.</param>
 /// <param name="Problem">Why nothing can be written, before any check is looked at; null when the checks decide.</param>
+/// <param name="PngHash">The sheet's bytes when previewed, so the write can tell a change by content, not by date.</param>
+/// <param name="MetaHash">The <c>.meta</c>'s bytes when previewed, likewise.</param>
 public sealed record GameSheetSlicePlan(
     string Root,
     string Texture,
@@ -22,8 +24,8 @@ public sealed record GameSheetSlicePlan(
     IReadOnlyList<UnitySpriteRect> Sprites,
     UnityMetaSpriteWrite? Meta,
     string? Problem,
-    (long Length, DateTime Written) PngStamp,
-    (long Length, DateTime Written) MetaStamp)
+    string PngHash,
+    string MetaHash)
 {
     /// <summary>Every check passed and the <c>.meta</c> can take the result.</summary>
     public bool CanWrite => Problem is null && Meta is not null && Slicing.Passed;
@@ -54,8 +56,12 @@ public sealed record GameSheetSliceResult(string Texture, int Sprites, string? B
 /// </remarks>
 public static class GameSheetSlice
 {
-    /// <summary>Decoded bytes a sheet may cost to slice (as when opening or writing back).</summary>
-    public const long MaxDecodedBytes = 1L << 30;
+    /// <summary>
+    /// Decoded bytes a sheet may cost to slice: 64 megapixels, far past any
+    /// game sheet. The cut holds the pixels and the picture a scaled copy, so
+    /// this bounds what one preview — an agent's included — can take.
+    /// </summary>
+    public const long MaxDecodedBytes = 256L << 20;
 
     /// <summary>The sprites' names: the texture's own name and a number, as Unity's Sprite Editor names them.</summary>
     public static string SpriteName(string texture, int index) =>
@@ -70,14 +76,14 @@ public static class GameSheetSlice
         var metaPath = full + ".meta";
         GameSheetSlicePlan Fail(string why, GameSheetSlicing? slicing = null, int w = 0, int h = 0, byte[]? rgba = null) =>
             new(root, rel, w, h, rgba, slicing ?? new GameSheetSlicing([], GameSheetSlicer.Start, [], [], null),
-                [], null, why, default, default);
+                [], null, why, "", "");
 
         if (!File.Exists(full)) return Fail($"{rel} is not in the game");
         if (!File.Exists(metaPath))
             return Fail($"{rel} has no .meta yet: open the game in Unity once so it imports the texture, then slice it");
         if (UnityProjectScanner.IsLink(metaPath)) return Fail($"{rel}.meta is a link; links are not followed");
-        var pngStamp = Stamp(full);
-        var metaStamp = Stamp(metaPath);
+        var pngHash = Hash(full);
+        var metaHash = Hash(metaPath);
 
         byte[] rgba;
         int width, height;
@@ -105,14 +111,16 @@ public static class GameSheetSlice
         string? problem = null;
         try
         {
-            meta = UnityTextureMetaWriter.WithSprites(metaText, rel + ".meta", sprites);
+            meta = UnityTextureMetaWriter.WithSprites(metaText, rel + ".meta", Path.GetFileNameWithoutExtension(rel), sprites);
+            // The names the sprites took: an old sprite's, where a cell covers one (Q316).
+            sprites = meta.Sprites.ToList();
             Prove(meta.Text, rel, width, height, sprites);
         }
         catch (FormatException e)
         {
             (meta, problem) = (null, e.Message);
         }
-        return new GameSheetSlicePlan(root, rel, width, height, rgba, slicing, sprites, meta, problem, pngStamp, metaStamp);
+        return new GameSheetSlicePlan(root, rel, width, height, rgba, slicing, sprites, meta, problem, pngHash, metaHash);
     }
 
     /// <summary>
@@ -146,8 +154,12 @@ public static class GameSheetSlice
         var full = GameLinkWriteBack.FullPath(plan.Root, plan.Texture);
         var metaPath = full + ".meta";
         if (UnityProjectScanner.IsLink(metaPath)) throw new GameWriteBackException($"{plan.Texture}.meta is a link; links are not followed");
-        if (Stamp(full) != plan.PngStamp || Stamp(metaPath) != plan.MetaStamp)
-            throw new GameWriteBackException($"{plan.Texture} or its .meta changed since the preview; nothing was written. Preview again.");
+        void Unchanged(string when)
+        {
+            if (Hash(full) != plan.PngHash || Hash(metaPath) != plan.MetaHash)
+                throw new GameWriteBackException($"{plan.Texture} or its .meta changed {when}; nothing was written. Preview again.");
+        }
+        Unchanged("since the preview");
 
         var temp = Path.Combine(Path.GetDirectoryName(metaPath)!, "." + Path.GetFileName(metaPath) + ".lightbox-write");
         try
@@ -157,7 +169,7 @@ public static class GameSheetSlice
             {
                 var dir = Path.Combine(root, DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture)
                     + "-" + Guid.NewGuid().ToString("N")[..8]);
-                backup = Path.Combine(dir, (plan.Texture + ".meta").Replace('/', Path.DirectorySeparatorChar));
+                backup = Path.Combine(dir, Path.GetRelativePath(plan.Root, metaPath));
                 Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
                 File.Copy(metaPath, backup, overwrite: false);
             }
@@ -167,8 +179,9 @@ public static class GameSheetSlice
             var bytes = new System.Text.UTF8Encoding(false).GetBytes(plan.Meta!.Text);
             using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 fs.Write(bytes);
-            if (Stamp(metaPath) != plan.MetaStamp)
-                throw new GameWriteBackException($"{plan.Texture}.meta changed while it was being rewritten; nothing was written");
+            // Again, as late as it can be: Unity reimporting between the preview
+            // and the press is the case this is for.
+            Unchanged("while it was being rewritten");
             File.Move(temp, metaPath, overwrite: true);
             if (!File.ReadAllBytes(metaPath).AsSpan().SequenceEqual(bytes))
                 throw new GameWriteBackException($"{plan.Texture}.meta does not read back as written" +
@@ -186,10 +199,12 @@ public static class GameSheetSlice
         }
     }
 
-    private static (long, DateTime) Stamp(string path)
+    /// <summary>The file's content, as a hash: a same-size change with its date put back is still a change.</summary>
+    private static string Hash(string path)
     {
-        var info = new FileInfo(path);
-        return info.Exists ? (info.Length, info.LastWriteTimeUtc) : (-1, default);
+        if (!File.Exists(path)) return "";
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
     }
 
     // ---- the picture ---------------------------------------------------------------
@@ -199,10 +214,11 @@ public static class GameSheetSlice
     /// under it, and each pivot marked: the picture the artist confirms.
     /// </summary>
     /// <param name="maxSide">The picture's longest side; small sheets are enlarged by whole pixels to reach it.</param>
-    public static SKBitmap Picture(GameSheetSlicePlan plan, int maxSide = 1400)
+    /// <returns>Null when the sheet could not be read, so there is nothing to picture.</returns>
+    public static SKBitmap? Picture(GameSheetSlicePlan plan, int maxSide = 1400)
     {
         if (plan.Rgba is null || plan.Width <= 0 || plan.Height <= 0)
-            return new SKBitmap(1, 1);
+            return null;
         var longest = Math.Max(plan.Width, plan.Height);
         var scale = longest >= maxSide ? maxSide / (float)longest : Math.Max(1, maxSide / longest);
         var (w, h) = ((int)Math.Ceiling(plan.Width * scale), (int)Math.Ceiling(plan.Height * scale));
@@ -228,7 +244,8 @@ public static class GameSheetSlice
         using var outline = new SKPaint { Color = failed ? new SKColor(0xFF, 0x50, 0x50) : Rendering.OverlayStyle.Accent, Style = SKPaintStyle.Stroke, StrokeWidth = 1 };
         using var ground = new SKPaint { Color = Rendering.OverlayStyle.Reference, StrokeWidth = 1 };
         using var pivot = new SKPaint { Color = Rendering.OverlayStyle.Reference, IsAntialias = true };
-        foreach (var row in plan.Slicing.Cells.GroupBy(c => c.Row))
+        // A ground line under each grounded row; an effects row has none (Q317).
+        foreach (var row in plan.Slicing.Cells.Where(c => c.Grounded).GroupBy(c => c.Row))
         {
             var y = row.First().Baseline * scale - 0.5f;
             canvas.DrawLine(row.Min(c => c.Rect.X) * scale, y, row.Max(c => c.Rect.Right) * scale, y, ground);
@@ -247,8 +264,13 @@ public static class GameSheetSlice
         if (s.Refused is not null || s.Attempts.Count == 0) return "";
         var n = s.Attempts.Count;
         var settings = $"noise floor {s.Settings.AlphaFloor}, gap {s.Settings.Gap} px, detached parts {(s.Settings.MergeDetached ? "joined to their figure" : "kept apart")}";
-        return n == 1 ? $"Found first time ({settings})."
+        var found = n == 1 ? $"Found first time ({settings})."
             : s.Passed ? $"Found on try {n} ({settings})."
             : $"No settings passed every check in {n} tries; the closest is shown ({settings}).";
+        var effects = s.EffectRows;
+        return effects.Count == 0 ? found
+            : found + $" {(effects.Count == 1 ? "Row" : "Rows")} {string.Join(", ", effects.Select(r => r + 1))} "
+              + $"{(effects.Count == 1 ? "has" : "have")} no common ground, so {(effects.Count == 1 ? "it is" : "they are")} "
+              + "treated as effects and pivoted at each sprite's centre.";
     }
 }

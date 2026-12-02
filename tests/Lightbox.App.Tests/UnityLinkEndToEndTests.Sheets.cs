@@ -102,9 +102,10 @@ public partial class UnityLinkEndToEndTests
             // reads the slicing exactly as written and only makes the clip.
             var plan = GameSheetSlice.Plan(unity.Project, png);
             using (var cut = GameSheetSlice.Picture(plan))
-            using (var image = SKImage.FromBitmap(cut))
-            using (var data = image.Encode(SKEncodedImageFormat.Png, 100))
+            if (cut is not null)
             {
+                using var image = SKImage.FromBitmap(cut);
+                using var data = image.Encode(SKEncodedImageFormat.Png, 100);
                 var at = Path.Combine(UnitySliceReport.Folder(unity.Project),
                     $"{name}-{Shorten(Path.GetFileNameWithoutExtension(display), 40)}-lightbox-slicer.png");
                 await File.WriteAllBytesAsync(at, data.ToArray());

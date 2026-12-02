@@ -13,21 +13,30 @@ public readonly record struct GameSheetSettings(byte AlphaFloor, int Gap, bool M
 /// <param name="Rect">Sheet pixels, top-left origin.</param>
 /// <param name="Row">Which row of the sheet, top first — usually one animation.</param>
 /// <param name="Baseline">
-/// The row's foot baseline: the sheet y (top-left origin) of the ground every
-/// figure in the row stands on. A jumping figure's rect ends above it.
+/// The row's foot baseline: the sheet y (top-left origin) of the ground most
+/// figures in the row stand on. A jumping figure's rect ends above it; a slash
+/// dipping below the feet ends under it.
 /// </param>
-public sealed record GameSheetCell(Box Rect, int Row, int Baseline)
+/// <param name="PivotX">
+/// Across the rect from its left, Unity's convention: where the figure's weight
+/// is — the middle of the solid ink in its lowest quarter, its feet — rather
+/// than the rect's middle, which a punch or a trail drags sideways.
+/// </param>
+/// <param name="Grounded">
+/// False for a row with no common ground — fireballs, explosions — whose
+/// pivots sit at each sprite's centre (Q317): a growing blast pinned to a
+/// "ground" would hop up and down as it played.
+/// </param>
+public sealed record GameSheetCell(Box Rect, int Row, int Baseline, double PivotX = 0.5, bool Grounded = true)
 {
-    /// <summary>Pivot across the rect from its left, Unity's convention: the middle.</summary>
-    public double PivotX => 0.5;
-
     /// <summary>
     /// Pivot up the rect from its bottom, Unity's convention: the row's
-    /// baseline. Zero for a figure standing on it, negative for one in the air.
+    /// baseline — zero for a figure standing on it, negative for one in the
+    /// air — or the middle for an effect.
     /// </summary>
-    public double PivotY => (Rect.Bottom - Baseline) / (double)Rect.Height;
+    public double PivotY => Grounded ? (Rect.Bottom - Baseline) / (double)Rect.Height : 0.5;
 
-    /// <summary>The pivot's sheet y, top-left origin. Equals <see cref="Baseline"/> by construction.</summary>
+    /// <summary>The pivot's sheet y, top-left origin: <see cref="Baseline"/> for a grounded row.</summary>
     public double PivotPixelY => Rect.Bottom - PivotY * Rect.Height;
 }
 
@@ -46,7 +55,10 @@ public enum GameSheetCheck
     /// <summary>Every rect's four edges touch ink: trimmed to its content.</summary>
     Trimmed,
 
-    /// <summary>Every pivot in a row sits on the same ground, the row's lowest foot.</summary>
+    /// <summary>
+    /// Every pivot in a row sits on the ground most of the row stands on,
+    /// worked out again from the rects; a row with none is pivoted at centres.
+    /// </summary>
     SharedBaseline,
 }
 
@@ -70,6 +82,9 @@ public sealed record GameSheetSlicing(
     string? Refused)
 {
     public bool Passed => Refused is null && Cells.Count > 0 && Checks.All(c => c.Passed);
+
+    /// <summary>Rows with no common ground, pivoted at their sprites' centres (Q317), top first.</summary>
+    public IReadOnlyList<int> EffectRows => Cells.Where(c => !c.Grounded).Select(c => c.Row).Distinct().Order().ToList();
 }
 
 /// <summary>
@@ -264,11 +279,11 @@ public static class GameSheetSlicer
             // else: a speck, dropped. Coverage says whether too much went this way.
         }
 
-        return Rows(figures.Select(f => f.Box).ToList());
+        return Rows(rgba, width, figures.Select(f => f.Box).ToList());
     }
 
     /// <summary>Group into rows by vertical overlap, give each row its ground, and order for reading.</summary>
-    private static List<GameSheetCell> Rows(List<Box> boxes)
+    private static List<GameSheetCell> Rows(ReadOnlySpan<byte> rgba, int width, List<Box> boxes)
     {
         var rows = new List<(int Top, int Bottom, List<Box> Boxes)>();
         foreach (var box in boxes.OrderBy(b => b.Y).ThenBy(b => b.X))
@@ -291,16 +306,62 @@ public static class GameSheetSlicer
         var index = 0;
         foreach (var row in rows.OrderBy(r => r.Top))
         {
-            var ground = row.Boxes.Max(b => b.Bottom);
-            foreach (var box in row.Boxes.OrderBy(b => b.X)) cells.Add(new GameSheetCell(box, index, ground));
+            var ground = Ground(row.Boxes);
+            foreach (var box in row.Boxes.OrderBy(b => b.X))
+                cells.Add(ground is { } g
+                    ? new GameSheetCell(box, index, g, FeetX(rgba, width, box))
+                    : new GameSheetCell(box, index, row.Boxes.Max(b => b.Bottom), 0.5, Grounded: false));
             index++;
         }
         return cells;
     }
 
+    /// <summary>
+    /// The ground a row stands on: the bottom edge at least half its sprites
+    /// end on, within a twentieth of a typical sprite's height — the lowest
+    /// such edge when there are two. Null for a row with no common ground.
+    /// </summary>
+    /// <remarks>
+    /// Not the lowest pixel in the row: one slash or dust puff below the feet
+    /// would lift every other figure off the ground by its depth, silently.
+    /// And not every row has one: a row of bursts each ending somewhere else
+    /// is effects, pivoted at their centres (Q317).
+    /// </remarks>
+    internal static int? Ground(IReadOnlyList<Box> boxes)
+    {
+        var heights = boxes.Select(b => b.Height).Order().ToList();
+        var tolerance = Math.Max(1, (int)Math.Round(heights[heights.Count / 2] * 0.05));
+        int? best = null;
+        var most = 0;
+        foreach (var b in boxes.Select(x => x.Bottom).Distinct().OrderByDescending(x => x))
+        {
+            var standing = boxes.Count(x => x.Bottom <= b && x.Bottom >= b - tolerance);
+            if (standing > most) (best, most) = (b, standing);
+        }
+        return most * 2 >= boxes.Count ? best : null;
+    }
+
     /// <summary>The first few rects, as an artist finds them on the picture: x,y w×h.</summary>
     private static string Name(List<Box> boxes) =>
         string.Join(", ", boxes.Take(4).Select(b => $"{b.X},{b.Y} {b.Width}×{b.Height}")) + (boxes.Count > 4 ? ", …" : "");
+
+    /// <summary>
+    /// The pivot across a rect: the middle of the solid ink in its lowest
+    /// quarter, normalised; the rect's middle when that band holds none.
+    /// </summary>
+    private static double FeetX(ReadOnlySpan<byte> rgba, int width, Box box)
+    {
+        var band = Math.Max(1, box.Height / 4);
+        int left = int.MaxValue, right = -1;
+        for (var y = box.Bottom - band; y < box.Bottom; y++)
+        for (var x = box.X; x < box.Right; x++)
+        {
+            if (rgba[(y * width + x) * 4 + 3] <= SolidFloor) continue;
+            left = Math.Min(left, x);
+            right = Math.Max(right, x);
+        }
+        return right < 0 ? 0.5 : ((left + right + 1) / 2.0 - box.X) / box.Width;
+    }
 
     private static bool Intersects(Box a, Box b) => a.X < b.Right && b.X < a.Right && a.Y < b.Bottom && b.Y < a.Bottom;
 
@@ -461,10 +522,20 @@ public static class GameSheetSlicer
         results.Add(new(GameSheetCheck.Trimmed, loose.Count == 0,
             loose.Count == 0 ? "every rect is trimmed to its ink" : $"{loose.Count} rect(s) have an empty edge: {Name(loose)}"));
 
-        var adrift = cells.GroupBy(c => c.Row)
-            .Count(row => row.Any(c => c.Baseline != row.Max(m => m.Rect.Bottom)));
-        results.Add(new(GameSheetCheck.SharedBaseline, adrift == 0,
-            adrift == 0 ? "each row's pivots share its lowest foot" : $"{adrift} row(s) have pivots off the row's ground"));
+        // The ground worked out again from the rects alone: a grounded row's
+        // pivots must sit on it, and a row pivoted at centres must have none.
+        var adrift = new List<int>();
+        foreach (var row in cells.GroupBy(c => c.Row))
+        {
+            var ground = Ground(row.Select(c => c.Rect).ToList());
+            var ok = ground is { } g
+                ? row.All(c => c.Grounded && c.Baseline == g && Math.Abs(c.PivotPixelY - g) < 1e-6)
+                : row.All(c => !c.Grounded && c.PivotY == 0.5 && c.PivotX == 0.5);
+            if (!ok) adrift.Add(row.Key);
+        }
+        results.Add(new(GameSheetCheck.SharedBaseline, adrift.Count == 0,
+            adrift.Count == 0 ? "each row's pivots sit on the ground most of it stands on (effects rows: centred)"
+                : $"row(s) {string.Join(", ", adrift.Take(6).Select(r => r + 1))} have pivots off the ground most of the row stands on"));
         return results;
     }
 

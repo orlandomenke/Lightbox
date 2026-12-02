@@ -604,17 +604,22 @@ public static class LightboxTools
     }
 
     [McpServerTool(Name = "preview_game_sheet_slicing"), Description(
-        "How Lightbox would cut one PNG sprite sheet of the linked Unity game into sprites, writing nothing. " +
-        "Lightbox slices and checks its own cut: no overlapping rects, at most 2% of the drawing in no rect, " +
-        "one figure per rect, rects trimmed to their ink, and each row's pivots on that row's lowest foot " +
-        "(a jumping figure's pivot sits below its rect). While a check fails it retries with another noise " +
-        "floor, gap and joining of detached parts; howFound says what it settled on. sprites are in Unity's " +
-        "convention (rect x, y from the bottom, width, height; pivot normalised in the rect). removed names " +
-        "sprites the sheet has now that the new slicing would drop: a clip showing one loses that frame. " +
-        "The picture shows every rect, each row's ground line and each pivot. Only the artist writes, with " +
-        "File > Slice game sheet. A sheet with no real transparency (a painted checkerboard, a white page) is refused.")]
+        "Shows how Lightbox would cut one PNG sprite sheet of the linked Unity game into sprites; writes nothing. " +
+        "Lightbox has already searched many settings and checked its own cut (checks: no overlapping rects, " +
+        "almost no drawing left uncut, one figure per rect, rects trimmed to ink, each row's pivots on the ground " +
+        "most of it stands on, or centred for a row of effects). If canWrite is false, tell the artist why " +
+        "(refused, the failed checks) and do not call again for the same sheet: retrying cannot help, the sheet " +
+        "needs the artist's eye. If canWrite is true, tell the artist to look at the picture and write it with " +
+        "File > Slice game sheet; report removedCount first if present (a clip showing a removed sprite loses " +
+        "that frame) and never say anything was written. A cell covering a sprite the sheet already has keeps " +
+        "that sprite's name and id (keptCount), so clips keep showing the same figure. rows lists sprites per " +
+        "row and whether pivots are at the feet or centred; sprites (only when there are few) are " +
+        "[x, y from the bottom, width, height, pivotX, pivotY] in Unity's convention, in the order spriteNames gives. " +
+        "The picture is for judging the whole cut (red outlines mean a check failed); the list is the source for " +
+        "single sprites. Errors: no game linked, a path the game does not have, no .meta yet (Unity has not " +
+        "imported it), no real transparency (a painted checkerboard or a white page).")]
     public static async Task<IEnumerable<ContentBlock>> PreviewGameSheetSlicing(
-        [Description("The sheet's path inside the game, e.g. Assets/Hero/Hero.png. It must have a .meta (Unity has imported it).")] string texture,
+        [Description("The sheet's path inside the game, e.g. Assets/Hero/Hero.png, from the artist or from a clip's sprites; it must have a .meta.")] string texture,
         CancellationToken ct)
     {
         var result = await PipeBridge.CallAsync("preview_game_sheet_slicing", new { texture }, ct);

@@ -126,6 +126,96 @@ public class GameSheetSlicerTests
     }
 
     [Fact]
+    public void A_punch_does_not_drag_the_pivot_off_the_feet()
+    {
+        // A lunge widens the rect on the fist's side; a pivot at the rect's
+        // middle would slide the body sideways between frames. The pivot goes
+        // where the weight is: the middle of the ink in the figure's lowest
+        // quarter, its feet.
+        var s = Slice(
+            "............",
+            ".###........",
+            ".##########.",
+            ".###........",
+            ".###........",
+            ".###........",
+            ".###........",
+            ".###........",
+            "............");
+
+        var punch = Assert.Single(s.Cells);
+        Assert.Equal(10, punch.Rect.Width);
+        Assert.Equal(1.5 / 10, punch.PivotX, 6);   // feet span x 1..3: their middle, 0.5 px in from the rect's left plus 1
+    }
+
+    [Fact]
+    public void A_row_of_effects_with_no_common_ground_is_pivoted_at_their_centres()
+    {
+        // Q317. Bursts of different sizes, none standing on anything: pinned
+        // to a "ground" a growing blast would hop up and down as it played.
+        var s = Slice(
+            "................",
+            ".###......####..",
+            ".###......####..",
+            "..........####..",
+            "......##..####..",
+            "......##..####..",
+            "..........####..",
+            "..........####..",
+            "..........####..",
+            "................");
+
+        Assert.True(s.Passed, string.Join("; ", s.Checks.Where(c => !c.Passed).Select(c => c.Detail)));
+        Assert.All(s.Cells, c => Assert.False(c.Grounded));
+        Assert.All(s.Cells, c => Assert.Equal((0.5, 0.5), (c.PivotX, c.PivotY)));
+        Assert.Equal([0], s.EffectRows);
+    }
+
+    [Fact]
+    public void One_figure_dipping_below_its_row_does_not_lift_the_rest_off_the_ground()
+    {
+        // A slash or a dust puff lower than the feet: the ground is where most
+        // of the row stands, not the lowest pixel in it.
+        var s = Slice(
+            "..................",
+            ".##..##..##...##..",
+            ".##..##..##...##..",
+            ".##..##..##...##..",
+            "..............##..",
+            "..............##..",
+            "..................");
+
+        Assert.True(s.Passed, string.Join("; ", s.Checks.Where(c => !c.Passed).Select(c => c.Detail)));
+        Assert.All(s.Cells, c => Assert.True(c.Grounded));
+        Assert.All(s.Cells, c => Assert.Equal(4, c.Baseline));
+        Assert.Equal(0, s.Cells[0].PivotY);
+        Assert.Equal(2 / 5.0, s.Cells[3].PivotY, 9);   // its rect reaches 2 px below the ground
+    }
+
+    [Fact]
+    public void A_ground_set_by_an_outlier_fails_the_baseline_check()
+    {
+        var (rgba, w, h) = Sheet(
+            "..............",
+            ".##..##..##...",
+            ".##..##..##...",
+            ".##..##..##...",
+            ".........##...",
+            ".........##...",
+            ".........##...",
+            "..............");
+        // The lowest pixel is the third figure's, at 7; two of three stand at 4.
+        var checks = GameSheetSlicer.Check(rgba, w, h,
+        [
+            new GameSheetCell(new Box(1, 1, 2, 3), 0, 7),
+            new GameSheetCell(new Box(5, 1, 2, 3), 0, 7),
+            new GameSheetCell(new Box(9, 1, 2, 6), 0, 7),
+        ]);
+
+        Assert.False(Assert.Single(checks, c => c.Check == GameSheetCheck.SharedBaseline).Passed);
+    }
+
+    [Fact]
     public void Overlapping_rects_fail_the_check_and_say_how_many()
     {
         var (rgba, w, h) = Sheet(

@@ -174,6 +174,18 @@ public sealed partial class IpcDocumentApi
         public string? Texture { get; set; }
     }
 
+    /// <summary>The most sprites listed one by one; past it, a summary per row.</summary>
+    /// <remarks>
+    /// The list is the token half of this reply and the picture the byte half
+    /// (docs/DESIGN-ai-payload.md): a 300-sprite sheet listed in full costs
+    /// more text than its picture costs tokens, and tells the agent nothing the
+    /// checks and the rows do not.
+    /// </remarks>
+    internal const int MaxListedSprites = 64;
+
+    /// <summary>The most sprite names, read from the game's own <c>.meta</c>, echoed back.</summary>
+    internal const int MaxListedNames = 20;
+
     /// <summary>
     /// How Lightbox would slice a sheet of the linked game, and the picture the
     /// artist confirms. A sheet is one the scan found by its <c>.meta</c>'s guid,
@@ -184,46 +196,77 @@ public sealed partial class IpcDocumentApi
     {
         var p = Payload<GameSheetRef>(request);
         var (root, index) = await LinkedGame(linked);
-        var texture = (p.Texture ?? "").Replace('\\', '/');
-        var full = UnityProjectScanner.Inside(root, texture);
-        var known = full is not null && texture.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
-            && File.Exists(full + ".meta")
-            && UnityYaml.Parse(UnityProjectScanner.ReadBounded(full + ".meta", UnityYaml.MaxChars, texture + ".meta"), texture + ".meta")
-                .FirstOrDefault()?.Root["guid"]?.Text is { } guid
-            && string.Equals(index.AssetPath(guid), texture, StringComparison.OrdinalIgnoreCase);
-        if (!known)
-            throw new ArgumentException($"\"{Shortened(p.Texture)}\" is not a PNG sprite sheet the linked game has. " +
-                                        "Name one by its path inside the game, as Assets/Hero/Hero.png.");
+        var asked = (p.Texture ?? "").Replace('\\', '/');
 
-        var (plan, png) = await Task.Run(() =>
+        // Everything that touches a file runs off the UI thread, the check that
+        // the sheet is the game's own included.
+        var (texture, plan, png) = await Task.Run(() =>
         {
-            var plan = GameSheetSlice.Plan(root, texture);
+            // Through the same check the write uses — inside the game, a PNG, no
+            // link on the way — before any file is opened, so an agent's path
+            // never reads through a link even to be refused.
+            string? full;
+            try { full = GameLinkWriteBack.FullPath(root, asked); }
+            catch (GameWriteBackException) { full = null; }
+            string? known = null;
+            if (full is not null && File.Exists(full + ".meta") && !UnityProjectScanner.IsLink(full + ".meta")
+                && UnityYaml.Parse(UnityProjectScanner.ReadBounded(full + ".meta", UnityYaml.MaxChars, asked + ".meta"), asked + ".meta")
+                    .FirstOrDefault()?.Root["guid"]?.Text is { } guid
+                && index.AssetPath(guid) is { } indexed
+                && string.Equals(indexed, asked, StringComparison.OrdinalIgnoreCase))
+                known = indexed;   // the game's own spelling, not the agent's
+            if (known is null)
+                throw new ArgumentException($"\"{Shortened(p.Texture)}\" is not a PNG sprite sheet the linked game has. " +
+                                            "Name one by its path inside the game, as Assets/Hero/Hero.png.");
+            var plan = GameSheetSlice.Plan(root, known);
             using var bmp = GameSheetSlice.Picture(plan, maxSide: 1500);
+            if (bmp is null) return (known, plan, (string?)null);
             using var image = SKImage.FromBitmap(bmp);
             using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-            return (plan, Convert.ToBase64String(data.AsSpan()));
+            return (known, plan, Convert.ToBase64String(data.AsSpan()));
         });
-        return IpcProtocol.Response.Success(new
+
+        static double R(double v) => Math.Round(v, 3);
+        var reply = new Dictionary<string, object>
         {
-            Game = Path.GetFileName(root.TrimEnd('\\', '/')),
-            Texture = texture,
-            plan.Width,
-            plan.Height,
-            plan.CanWrite,
-            Refused = Scrub(plan.Refused, root),
-            HowFound = GameSheetSlice.HowFound(plan.Slicing),
-            Checks = plan.Slicing.Checks.Select(c => new { Check = c.Check.ToString(), c.Passed, c.Detail }).ToList(),
-            Attempts = plan.Slicing.Attempts.Count,
-            Sprites = plan.Sprites.Select(s => new
+            ["game"] = Path.GetFileName(root.TrimEnd('\\', '/')),
+            ["texture"] = texture,
+            ["width"] = plan.Width,
+            ["height"] = plan.Height,
+            ["canWrite"] = plan.CanWrite,
+        };
+        if (plan.Refused is { } refused) reply["refused"] = Scrub(refused, root);
+        if (GameSheetSlice.HowFound(plan.Slicing) is { Length: > 0 } how) reply["howFound"] = how;
+        if (plan.Slicing.Checks.Count > 0)
+            reply["checks"] = plan.Slicing.Checks.Select(c => new { check = c.Check.ToString(), passed = c.Passed, detail = c.Detail }).ToList();
+        reply["attempts"] = plan.Slicing.Attempts.Count;
+        if (plan.Sprites.Count > 0)
+        {
+            reply["spritesTotal"] = plan.Sprites.Count;
+            reply["spriteNames"] = $"{GameSheetSlice.SpriteName(texture, 0)} … {GameSheetSlice.SpriteName(texture, plan.Sprites.Count - 1)}, in reading order";
+            reply["rows"] = plan.Slicing.Cells.GroupBy(c => c.Row).Select(g => new
             {
-                s.Name,
-                Rect = new[] { s.X, s.Y, s.Width, s.Height },
-                Pivot = new[] { s.PivotX, s.PivotY },
-            }).ToList(),
-            Kept = plan.Meta?.Kept ?? [],
-            Removed = plan.Meta?.Removed ?? [],
-            PngBase64 = png,
-        });
+                row = g.Key + 1,
+                sprites = g.Count(),
+                pivots = g.First().Grounded ? "feet" : "centre",
+            }).ToList();
+            // [x, y, width, height, pivotX, pivotY]: Unity's convention, rounded
+            // here only — the .meta gets the unrounded pivot.
+            if (plan.Sprites.Count <= MaxListedSprites)
+                reply["sprites"] = plan.Sprites.Select(s => new[] { s.X, s.Y, s.Width, s.Height, R(s.PivotX), R(s.PivotY) }).ToList();
+        }
+        if (plan.Meta is { } meta)
+        {
+            // Names read out of the game's file: counted, few, and shortened.
+            if (meta.Removed.Count > 0)
+            {
+                reply["removedCount"] = meta.Removed.Count;
+                reply["removed"] = meta.Removed.Take(MaxListedNames).Select(Shortened).ToList();
+            }
+            if (meta.Kept.Count > 0) reply["keptCount"] = meta.Kept.Count;
+        }
+        if (png is not null) reply["pngBase64"] = png;
+        return IpcProtocol.Response.Success(reply);
     }
 
     // ---- preview_write_back ----------------------------------------------------------

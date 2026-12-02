@@ -75,7 +75,7 @@ public partial class GameSheetSliceDialog : Window
             {
                 var p = GameSheetSlice.Plan(root, texture);
                 using var bmp = GameSheetSlice.Picture(p);
-                return (p, Encode(bmp));
+                return (p, bmp is null ? null : Encode(bmp));
             });
             Show(generation, plan, picture, null);
         }
@@ -97,10 +97,7 @@ public partial class GameSheetSliceDialog : Window
         if (generation != _generation) return;   // a newer preview is on its way
         _plan = plan;
         Checks.Clear();
-        var notice = problem ?? plan?.Refused;
-        if (notice is null && plan?.Meta is { Removed.Count: > 0 } meta)
-            notice = $"{meta.Removed.Count} sprite(s) the sheet has now will be gone: {string.Join(", ", meta.Removed.Take(6))}"
-                     + (meta.Removed.Count > 6 ? ", …" : "") + ". A clip that shows one loses that frame.";
+        var notice = problem ?? plan?.Refused ?? (plan?.Meta is { } meta ? Losses(meta) : null);
         PlanNotice.IsVisible = notice is not null;
         PlanNoticeText.Text = notice;
         PictureImage.Source = picture is null ? null : new Bitmap(new MemoryStream(picture));
@@ -109,6 +106,23 @@ public partial class GameSheetSliceDialog : Window
                 Checks.Add($"{(c.Passed ? "✓" : "✗")} {Label(c.Check)}: {c.Detail}");
         WriteButton.IsEnabled = plan?.CanWrite ?? false;
         StatusText.Text = string.Join(" ", new[] { _lastWrite, plan is null ? null : Summary(plan) }.OfType<string>());
+    }
+
+    /// <summary>
+    /// Everything the write takes away, said before the button is pressed:
+    /// the confirmation is only worth what it was told.
+    /// </summary>
+    internal static string? Losses(Lightbox.Import.Unity.UnityMetaSpriteWrite meta)
+    {
+        var lines = new List<string>();
+        if (meta.Removed.Count > 0)
+            lines.Add($"{meta.Removed.Count} sprite(s) the sheet has now will be gone: {string.Join(", ", meta.Removed.Take(6))}"
+                      + (meta.Removed.Count > 6 ? ", …" : "") + ". A clip that shows one loses that frame.");
+        if (meta.Loses.Count > 0)
+            lines.Add($"The sheet's {string.Join(", ", meta.Loses)} will be reset to Unity's defaults.");
+        if (!meta.WasSprite)
+            lines.Add("The texture is not imported as a sprite now; it will be, which changes how anything else using it imports it.");
+        return lines.Count == 0 ? null : string.Join("\n", lines);
     }
 
     private static string Label(GameSheetCheck check) => check switch
@@ -125,7 +139,7 @@ public partial class GameSheetSliceDialog : Window
         if (plan.Slicing.Cells.Count == 0) return "";
         var rows = plan.Slicing.Cells.Select(c => c.Row).Distinct().Count();
         return $"{plan.Sprites.Count} sprites in {rows} row(s). {GameSheetSlice.HowFound(plan.Slicing)}"
-               + (plan.CanWrite ? " Check the picture: every figure boxed once, feet on the amber line." : "");
+               + (plan.CanWrite ? " Check the picture: every figure boxed once, each pivot (amber dot) at its feet on the row's amber line, an effect's at its centre." : "");
     }
 
     // ---- writing -------------------------------------------------------------------
@@ -141,7 +155,7 @@ public partial class GameSheetSliceDialog : Window
             var backups = BackupDirectory;
             var result = await Task.Run(() => GameSheetSlice.Write(plan, backups));
             _lastWrite = $"Wrote {result.Sprites} sprites into {result.Texture}.meta."
-                         + (result.Backup is null ? "" : " The old .meta was copied out of the game first.")
+                         + (result.Backup is null ? "" : $" The old .meta was copied first, to {result.Backup}.")
                          + " Unity picks it up the next time it has focus.";
         }
         catch (GameWriteBackException e)

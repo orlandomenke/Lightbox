@@ -697,7 +697,9 @@ public partial class MainWindow
     /// <summary>
     /// <c>File ▸ Slice game sheet…</c> — Lightbox cuts a sheet of the linked
     /// game and checks the cut; the artist confirms the picture before the
-    /// rects and pivots go into its <c>.meta</c> (Q309).
+    /// rects and pivots go into its <c>.meta</c> (Q309). Ungated, unlike
+    /// <i>Write back</i>: it needs a linked game rather than a document, and
+    /// without one the window says where to link it.
     /// </summary>
     private async void OnSliceGameSheetClicked(object? sender, RoutedEventArgs e)
     {

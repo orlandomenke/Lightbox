@@ -140,6 +140,9 @@
        A thumbnail is 64 shown 1:1 — a pixel-art sprite must not be resampled —
        inside a one-pixel frame, hence the 66. -->
   <x:Double x:Key="SizeWriteBackWidth">620</x:Double>
+  <!-- The sheet picture's width in both game dialogs: SheetWidth in the
+       write-back dialog's code, and the slice dialog's picture (Q309). -->
+  <x:Double x:Key="SizeWriteBackSheet">580</x:Double>
   <x:Double x:Key="SizeWriteBackMaxHeight">820</x:Double>
   <x:Double x:Key="SizeWriteBackList">360</x:Double>
   <x:Double x:Key="SizeWriteBackThumb">64</x:Double>

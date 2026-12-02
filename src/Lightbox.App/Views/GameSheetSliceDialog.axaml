@@ -26,7 +26,7 @@
     <!-- The picture the artist confirms: every rect, each row's ground, each pivot. -->
     <ScrollViewer MaxHeight="{StaticResource SizeWriteBackList}" HorizontalScrollBarVisibility="Auto">
       <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" HorizontalAlignment="Left">
-        <Image x:Name="PictureImage" Stretch="Uniform" StretchDirection="DownOnly" MaxWidth="580" />
+        <Image x:Name="PictureImage" Stretch="Uniform" StretchDirection="DownOnly" MaxWidth="{StaticResource SizeWriteBackSheet}" />
       </Border>
     </ScrollViewer>
 
@@ -44,7 +44,8 @@
       <Button x:Name="CloseButton" Classes="tertiary" Content="Close" Click="OnClose" IsCancel="True"
               HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
               MinWidth="{StaticResource SizeDialogButton}" />
-      <Button x:Name="WriteButton" Classes="primary" Content="Write slicing" Click="OnWrite" IsDefault="True"
+      <!-- Not IsDefault: Enter anywhere in the window must not write into the game. -->
+      <Button x:Name="WriteButton" Classes="primary" Content="Write slicing" Click="OnWrite"
               IsEnabled="False"
               ToolTip.Tip="Writes these rects and pivots into the sheet's .meta. The old .meta is copied out of the game first."
               HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"

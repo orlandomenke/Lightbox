@@ -277,18 +277,25 @@ path, as `Assets/Hero/Hero.png`, or **Browse…**) and shows the cut before
 anything is written:
 
 - **Every sprite boxed**, trimmed to its ink, in reading order: top row first,
-  left to right. The sprites are named as Unity's Sprite Editor names them,
+  left to right. New sprites are named as Unity's Sprite Editor names them,
   `Hero_0`, `Hero_1`, ….
-- **Each row's ground** as an amber line under it, and each pivot as an amber
-  dot on it. A row is usually one animation, and every pivot in it sits on the
-  row's lowest foot — so a jump stays in the air instead of being stood on the
-  ground, and a crouch does not bob. A figure in the air has its pivot below its
-  box; Unity takes that as it is.
+- **Each pivot** as an amber dot. On a row of figures it sits at the feet — the
+  middle of what touches the ground, not the middle of the box, so a punch or a
+  trail flying out to one side does not drag the body sideways between frames —
+  on the row's **ground**, the amber line under it. The ground is where most of
+  the row stands: a jump stays in the air instead of being stood on the ground
+  (its pivot is below its box, and Unity takes that as it is), and one slash
+  dipping below the feet does not lift everyone else off it.
+- **Effects rows.** A row whose sprites share no ground — fireballs, explosions
+  — has no line, and each pivot sits at its sprite's centre, so a blast grows
+  from where it is rather than hopping as it plays. The window names these rows;
+  if it guessed wrong, set those pivots in Unity's Sprite Editor.
 - **Five checks**, ticked or crossed: no two boxes overlap (so writing one
   sprite back can never change another); at most 2% of the drawing is left out
   of every box, counting faint pixels for as little as they show; one figure
   per box, side by side or stacked; every box trimmed to its ink; and every
-  pivot in a row on the same line.
+  pivot on its row's ground, worked out again from the boxes (or centred, on an
+  effects row).
 
 Lightbox does not stop at its first try. While a check fails it cuts again with
 other settings — a higher noise floor when a faint halo joins two figures, a
@@ -302,13 +309,21 @@ Unity file Lightbox writes, and only the slicing part of it: the sheet becomes
 a *Multiple* sprite texture, its sprite list and the table Unity finds sprites
 by are replaced, and every other setting (compression, filtering, platform
 overrides) is left exactly as Unity wrote it. The old `.meta` is copied to
-Lightbox's own folder first. A sprite that keeps its name keeps its identity, so
-a clip that already shows it still does; a sprite the new cut no longer has is
-named in amber before you write, because a clip that shows one loses that frame.
-Custom outlines and physics shapes on the sheet's sprites are reset to Unity's
-defaults. Nothing is written if the picture or its `.meta` changed since the
+Lightbox's own folder first, and the window says where.
+
+**A sheet that is already sliced keeps its sprites' identities.** A clip points
+at a sprite, not at a place on the sheet, so each new box takes the name and
+identity of the old sprite it covers most — when the two share more than half
+of the larger. A clip that showed a figure still shows that figure, now cut
+better; on such a sheet the names are no longer in reading order. Everything
+the write takes away is listed in amber before you press it: old sprites no new
+box covers (a clip that shows one loses that frame), any 9-slice borders,
+custom outlines, physics shapes or skinning rig the old sprites had (they are
+reset to Unity's defaults), and a texture that was not imported as a sprite
+becoming one. Nothing is written if the picture or its `.meta` changed since the
 preview — Unity reimporting, say — and the texture must have been imported by
-Unity once, so that it has a `.meta` at all.
+Unity once, so that it has a `.meta` at all. **Enter** does not write; only the
+button does.
 
 A sheet with no real transparency — a checkerboard painted into the picture, or
 figures on a white page — is refused: nothing on it says where one sprite ends
