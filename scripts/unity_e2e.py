@@ -4,6 +4,11 @@ r"""Run the Unity link's end-to-end test against a real Unity Editor. Local-only
     python3 scripts/unity_e2e.py            # build, then run the round trip
     python3 scripts/unity_e2e.py --fresh    # delete the fixture project first
     python3 scripts/unity_e2e.py --editor 6000.6.0b9
+    python3 scripts/unity_e2e.py --sheets C:\path\to\sheets --grid hero.png=8x2
+
+With --sheets, every PNG in that folder also goes round the trip (it is copied
+into the fixture project, never into the repository), and a picture of how each
+was sliced is written for a person to check -- the path is printed.
 
 What it proves, and what it needs, is in docs/DESIGN-unity-link.md under
 "The end-to-end test". In short: Unity 6.5 or later, an active licence, and
@@ -42,6 +47,11 @@ def main() -> int:
     ap.add_argument("--editor", help="Unity Editor version to use, e.g. 6000.5.9f1 (default: newest 6.5+ release)")
     ap.add_argument("--project", type=Path, help="where the fixture project lives (default: %(default)s)",
                     default=None)
+    ap.add_argument("--sheets", type=Path, help="also run every PNG in this folder round the trip")
+    ap.add_argument("--grid", action="append", default=[], metavar="FILE=CxR",
+                    help="slice a sheet that neither Unity nor Lightbox can cut as a CxR grid (repeatable)")
+    ap.add_argument("--report", type=Path, help="where the slicing pictures go (default: beside the fixture)")
+    ap.add_argument("--only-sheets", action="store_true", help="skip the made-up fixture; run only --sheets")
     ap.add_argument("--no-build", action="store_true", help="run the last build as it is")
     args = ap.parse_args()
 
@@ -51,6 +61,12 @@ def main() -> int:
         env["LIGHTBOX_UNITY_E2E_PROJECT"] = str(args.project)
     if args.editor:
         env["LIGHTBOX_UNITY_EDITOR_VERSION"] = args.editor
+    if args.sheets:
+        env["LIGHTBOX_UNITY_E2E_SHEETS"] = str(args.sheets.resolve())
+    if args.grid:
+        env["LIGHTBOX_UNITY_E2E_GRIDS"] = ";".join(args.grid)
+    if args.report:
+        env["LIGHTBOX_UNITY_E2E_REPORT"] = str(args.report.resolve())
 
     if args.fresh and fixture.exists():
         # The same marker the test writes when it makes the project: without
@@ -81,7 +97,12 @@ def main() -> int:
         return 1
 
     print("Running the Unity link round trip (UnityLinkEndToEndTests)...", flush=True)
-    run = subprocess.run([str(exe), "-trait", "Category=UnityE2E", "-showLiveOutput"],
+    # Without --sheets the real-sheet test has nothing to run on; leave it out
+    # rather than report its skip as a failure.
+    hero, sheets = "*.ARedrawnSpriteReachesTheTextureUnityLoadsAndNothingElseMoves", "*.EveryRealSheetSurvivesTheRoundTrip"
+    which = (["-method", sheets] if args.only_sheets
+             else ["-method", hero, "-method", sheets] if args.sheets else ["-method", hero])
+    run = subprocess.run([str(exe), *which, "-showLiveOutput"],
                          cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     out = run.stdout + run.stderr
     # The runner prints each output line twice (live, then in the summary);
@@ -98,7 +119,7 @@ def main() -> int:
         return run.returncode or 1
     total, errors, failed, skipped = map(int, summary.groups())
     if total == 0:
-        print("No test matched Category=UnityE2E.", file=sys.stderr)
+        print("No Unity end-to-end test matched.", file=sys.stderr)
         return 1
     if skipped:
         print("\nSKIPPED — the round trip did not run here; the reason is above.", file=sys.stderr)

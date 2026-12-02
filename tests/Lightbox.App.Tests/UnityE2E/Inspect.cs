@@ -4,20 +4,25 @@
 // slicing and pivot as the importer holds them, its pixels in the texture
 // Unity loads, and which sprite each of the clip's keys points at.
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
 
-const string Png = "Assets/LightboxE2E/Hero.png";
-const string Clip = "Assets/LightboxE2E/Run.anim";
+// Which sheet and clip: Temp/lightbox-e2e-params.txt, key=value lines.
+var args = File.ReadAllLines("Temp/lightbox-e2e-params.txt")
+    .Where(l => l.Contains('=')).ToDictionary(l => l[..l.IndexOf('=')], l => l[(l.IndexOf('=') + 1)..]);
+var Png = args["png"];
+var Clip = args["clip"];
 
 static string F(float f) => f.ToString("R", CultureInfo.InvariantCulture);
 static string Hex(Color32 c) => $"#{c.r:x2}{c.g:x2}{c.b:x2}{c.a:x2}";
 
 var importer = (TextureImporter)AssetImporter.GetAtPath(Png);
 var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(Png);
-var sprites = AssetDatabase.LoadAllAssetsAtPath(Png).OfType<Sprite>().OrderBy(s => s.name).ToArray();
+var sprites = AssetDatabase.LoadAllAssetsAtPath(Png).OfType<Sprite>()
+    .OrderBy(s => int.TryParse(s.name[(s.name.LastIndexOf('_') + 1)..], out var n) ? n : 0).ThenBy(s => s.name).ToArray();
 var json = new StringBuilder("{");
 json.Append($"\"texture\":{{\"width\":{tex.width},\"height\":{tex.height},\"readable\":{(tex.isReadable ? "true" : "false")},");
 json.Append($"\"spriteMode\":\"{importer.spriteImportMode}\",\"ppu\":{F(importer.spritePixelsPerUnit)}}},\"sprites\":[");

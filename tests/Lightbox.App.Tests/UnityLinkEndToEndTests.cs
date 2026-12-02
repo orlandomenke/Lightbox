@@ -32,7 +32,7 @@ namespace Lightbox.App.Tests;
 /// </para>
 /// </remarks>
 [Trait("Category", "UnityE2E")]
-public class UnityLinkEndToEndTests(ITestOutputHelper output) : BrushStateIsolated
+public partial class UnityLinkEndToEndTests(ITestOutputHelper output) : BrushStateIsolated
 {
     private const string Clip = "Assets/LightboxE2E/Run.anim";
     private const string Edited = "Hero_2";
@@ -228,10 +228,11 @@ public class UnityLinkEndToEndTests(ITestOutputHelper output) : BrushStateIsolat
 
     private sealed record UnityState(string Texture, List<SpriteState> Sprites, List<string?> Keys);
 
-    private async Task<UnityState> Inspect(UnityEditorSession unity)
+    private async Task<UnityState> Inspect(UnityEditorSession unity,
+        string png = "Assets/LightboxE2E/Hero.png", string clip = Clip, bool quiet = false)
     {
-        var json = Parse(await unity.Eval(Path.Combine(Scripts, "Inspect.cs")));
-        output.WriteLine("Unity sees: " + json);
+        var json = Parse(await unity.Eval(Path.Combine(Scripts, "Inspect.cs"), new Dictionary<string, string> { ["png"] = png, ["clip"] = clip }));
+        if (!quiet) output.WriteLine("Unity sees: " + json);
         return new UnityState(
             json.GetProperty("texture").GetRawText(),
             json.GetProperty("sprites").EnumerateArray().Select(s => new SpriteState(

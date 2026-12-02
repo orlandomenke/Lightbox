@@ -181,8 +181,16 @@ internal sealed class UnityEditorSession : IAsyncDisposable
     /// Runs a C# file inside the Editor (Roslyn script mode) and returns what
     /// it returned, unwrapped to a string.
     /// </summary>
-    public async Task<string> Eval(string file)
+    public async Task<string> Eval(string file, IReadOnlyDictionary<string, string>? args = null)
     {
+        // `script eval --file` takes no arguments, so they go in a file the
+        // script reads: Temp/ is the project's own scratch folder.
+        if (args is not null)
+        {
+            Directory.CreateDirectory(Path.Combine(Project, "Temp"));
+            await File.WriteAllLinesAsync(Path.Combine(Project, "Temp", "lightbox-e2e-params.txt"),
+                args.Select(kv => $"{kv.Key}={kv.Value}"));
+        }
         var (code, stdout, stderr) = await Run(TimeSpan.FromMinutes(5),
             "command", "script", "eval", "--file", file, "--timeout", "240",
             "--project-path", Project, "--caller", "plugin", "--skill", "lightbox-unity-e2e", "--format", "json");
@@ -199,7 +207,7 @@ internal sealed class UnityEditorSession : IAsyncDisposable
         if (!said.Contains("refreshed")) throw new InvalidOperationException("Unity did not confirm the refresh: " + said);
     }
 
-    private async Task<string> EvalCode(string code)
+    public async Task<string> EvalCode(string code)
     {
         var (exit, stdout, stderr) = await Run(TimeSpan.FromMinutes(5),
             "command", "script", "eval", code, "--timeout", "240",
