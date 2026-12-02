@@ -19,10 +19,10 @@ namespace Lightbox.App.Tests;
 /// </summary>
 /// <remarks>
 /// A real sheet has no slicing yet, so each is sliced the way an artist would
-/// get it: Unity's Automatic slicing first; when that finds nothing usable
-/// (a sheet with no transparency reads as one sprite), Lightbox's own
-/// reference-sheet slicer, the path the app takes for a reference strip; and
-/// last a grid the run was told, <c>LIGHTBOX_UNITY_E2E_GRIDS="a.png=8x2;b.png=4x3"</c>.
+/// get it: Unity's Automatic slicing first; when the run's checks reject that,
+/// Lightbox's game-sheet slicer (Q309), confirmed in its dialog, which writes
+/// the slicing into the <c>.meta</c> for Unity to read; and last a grid the run
+/// was told, <c>LIGHTBOX_UNITY_E2E_GRIDS="a.png=8x2;b.png=4x3"</c>.
 /// Which one cut each sheet is reported, and so is a sheet none of them could.
 /// </remarks>
 public partial class UnityLinkEndToEndTests
@@ -90,39 +90,99 @@ public partial class UnityLinkEndToEndTests
         string? unsliceable = null;
         var figures = Content(full);
         var tried = new List<string>();
+        GameSheetSlicePlan? lightboxPlan = null;
         if (Problem(Rects(sliced), width, height, figures) is { } unityProblem)
         {
             tried.Add($"Unity's Automatic: {Rects(sliced).Count} sprites, {unityProblem}");
-            var lightbox = LightboxCells(full);
-            slicer = "Lightbox";
-            var problem = Problem(lightbox, width, height, figures);
-            if (problem is not null) tried.Add($"Lightbox: {lightbox.Count} sprites, {problem}");
-            if (problem is not null && grid is { } g)
+
+            // ---- Lightbox's game-sheet slicer (Q309) ----------------------------------
+            // Lightbox cuts the sheet and checks its own cut; the run judges it
+            // again with its own checks, independent of the slicer's; the
+            // "artist" confirms in the dialog, which writes the .meta; Unity then
+            // reads the slicing exactly as written and only makes the clip.
+            var plan = GameSheetSlice.Plan(unity.Project, png);
+            using (var cut = GameSheetSlice.Picture(plan))
+            if (cut is not null)
             {
-                // A grid is the artist's own statement of the layout: judged only
-                // for overlap and size, since a cell may hold a figure in pieces.
-                lightbox = StripSlicer.Grid(width, height, g.Columns, g.Rows).Select(c => (c.X, c.Y, c.Width, c.Height)).ToList();
-                slicer = $"grid {g.Columns}x{g.Rows}";
-                problem = Problem(lightbox, width, height, null);
-                if (problem is not null) tried.Add($"grid {g.Columns}x{g.Rows}: {problem}");
+                using var image = SKImage.FromBitmap(cut);
+                using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+                var at = Path.Combine(UnitySliceReport.Folder(unity.Project),
+                    $"{name}-{Shorten(Path.GetFileNameWithoutExtension(display), 40)}-lightbox-slicer.png");
+                await File.WriteAllBytesAsync(at, data.ToArray());
+                output.WriteLine($"     Lightbox slicer's picture: {at}");
             }
-            foreach (var t in tried) output.WriteLine("     rejected " + t);
+            output.WriteLine($"     Lightbox slicer: {GameSheetSlice.HowFound(plan.Slicing)}");
+            foreach (var c in plan.Slicing.Checks) output.WriteLine($"       {(c.Passed ? "ok" : "NO")} {c.Check}: {c.Detail}");
+            var lightbox = plan.Slicing.Cells.Select(c => (c.Rect.X, c.Rect.Y, W: c.Rect.Width, H: c.Rect.Height)).ToList();
+            var problem = plan.CanWrite ? Problem(lightbox, width, height, figures) : plan.Refused;
             if (problem is null)
             {
-                // Lightbox counts rows down from the top; Unity counts them up.
-                args["rects"] = string.Join(";", lightbox.Select(c => $"{c.X},{height - c.Y - c.H},{c.W},{c.H}"));
+                slicer = "Lightbox";
+                lightboxPlan = plan;
+                var metaBackups = Path.Combine(Path.GetTempPath(), "lightbox-e2e-slice-" + Guid.NewGuid().ToString("N"));
+                var confirm = new GameSheetSliceDialog(unity.Project, png) { BackupDirectory = metaBackups };
+                confirm.Show();
+                try
+                {
+                    await confirm.Preview();
+                    Assert.True(confirm.WriteButton.IsEnabled, confirm.PlanNoticeText.Text ?? confirm.StatusText.Text);
+                    await confirm.WriteSlicing();
+                    Assert.StartsWith($"Wrote {plan.Sprites.Count} sprites into {png}.meta.", confirm.StatusText.Text);
+                }
+                finally
+                {
+                    confirm.Close();
+                    try { Directory.Delete(metaBackups, recursive: true); } catch (DirectoryNotFoundException) { }
+                }
+                args["mode"] = "keep";
                 sliced = Parse(await unity.Eval(Path.Combine(Scripts, "SliceSheet.cs"), args));
+                args.Remove("mode");
+                // Unity holds the rects Lightbox wrote, every one, none moved.
+                Assert.Equal(plan.Sprites.Select(s => (s.X, s.Y, s.Width, s.Height)).Order(),
+                    Rects(sliced).Order());
             }
             else
             {
-                slicer = "none";
-                unsliceable = "NOT SLICEABLE: " + string.Join(" | ", tried) +
-                              (grid is null ? " | give a grid with --grid to test it anyway" : "");
+                tried.Add($"Lightbox: {lightbox.Count} sprites, {problem}");
+                if (grid is { } g)
+                {
+                    // A grid is the artist's own statement of the layout: judged only
+                    // for overlap and size, since a cell may hold a figure in pieces.
+                    var cells = StripSlicer.Grid(width, height, g.Columns, g.Rows).Select(c => (c.X, c.Y, W: c.Width, H: c.Height)).ToList();
+                    slicer = $"grid {g.Columns}x{g.Rows}";
+                    problem = Problem(cells, width, height, null);
+                    if (problem is not null) tried.Add($"grid {g.Columns}x{g.Rows}: {problem}");
+                    else
+                    {
+                        // Lightbox counts rows down from the top; Unity counts them up.
+                        args["rects"] = string.Join(";", cells.Select(c => $"{c.X},{height - c.Y - c.H},{c.W},{c.H}"));
+                        sliced = Parse(await unity.Eval(Path.Combine(Scripts, "SliceSheet.cs"), args));
+                    }
+                }
+                if (problem is not null)
+                {
+                    slicer = "none";
+                    unsliceable = "NOT SLICEABLE: " + string.Join(" | ", tried) +
+                                  (grid is null ? " | give a grid with --grid to test it anyway" : "");
+                }
             }
+            foreach (var t in tried) output.WriteLine("     rejected " + t);
         }
         var before = await Inspect(unity, png, clip, quiet: true);
         var count = before.Sprites.Count;
         output.WriteLine($"     {width}x{height}, sliced by {slicer} into {count} sprites");
+        if (lightboxPlan is not null)
+        {
+            // Every pivot as Lightbox wrote it — on its row's foot baseline, below
+            // the rect for a figure in the air — is the pivot Unity loaded.
+            Assert.Equal(lightboxPlan.Sprites.Count, count);
+            foreach (var s in lightboxPlan.Sprites)
+            {
+                var pivot = JsonSerializer.Deserialize<double[]>(before.Sprites.Single(u => u.Name == s.Name).Pivot)!;
+                Assert.True(Math.Abs(pivot[0] - s.PivotX) < 1e-4 && Math.Abs(pivot[1] - s.PivotY) < 1e-4,
+                    $"{s.Name}: Unity's pivot ({pivot[0]}, {pivot[1]}) is not the one written ({s.PivotX}, {s.PivotY})");
+            }
+        }
         var unitySprites = UnitySliceReport.Sprites(before.Sprites.Select(s => (s.Name, s.Rect, s.Pivot)));
         var picture = Path.Combine(UnitySliceReport.Folder(unity.Project),
             $"{name}-{Shorten(Path.GetFileNameWithoutExtension(display), 40)}.png");
@@ -280,17 +340,6 @@ public partial class UnityLinkEndToEndTests
     private static List<(int X, int Y, int W, int H)> Rects(JsonElement sliced) =>
         sliced.GetProperty("rects").EnumerateArray()
             .Select(r => ((int)r[0].GetDouble(), (int)r[1].GetDouble(), (int)r[2].GetDouble(), (int)r[3].GetDouble())).ToList();
-
-    /// <summary>Cells as the app finds them in a reference sheet: occupancy, figures, else projection.</summary>
-    private static List<(int X, int Y, int W, int H)> LightboxCells(string path)
-    {
-        using var decoded = Decode(path);
-        var bytes = decoded.Bytes;
-        var occupied = StripSlicer.Occupancy(bytes, decoded.Width, decoded.Height);
-        var found = StripSlicer.Detect(occupied, decoded.Width, decoded.Height);
-        if (found.Count == 0) found = StripSlicer.Slice(occupied, decoded.Width, decoded.Height);
-        return found.Select(c => (c.X, c.Y, c.Width, c.Height)).ToList();
-    }
 
     private static Dictionary<string, (int Columns, int Rows)> Grids() =>
         (Environment.GetEnvironmentVariable("LIGHTBOX_UNITY_E2E_GRIDS") ?? "")

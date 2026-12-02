@@ -607,6 +607,32 @@ public static class LightboxTools
                         : [new TextContentBlock { Text = result.GetRawText() }];
     }
 
+    [McpServerTool(Name = "preview_game_sheet_slicing"), Description(
+        "Shows how Lightbox would cut one PNG sprite sheet of the linked Unity game into sprites; writes nothing. " +
+        "Lightbox has already searched many settings and checked its own cut (checks: no overlapping rects, " +
+        "almost no drawing left uncut, one figure per rect, rects trimmed to ink, each row's pivots on the ground " +
+        "most of it stands on, or centred for a row of effects). If canWrite is false, tell the artist why " +
+        "(refused, the failed checks) and do not call again for the same sheet: retrying cannot help, the sheet " +
+        "needs the artist's eye. If canWrite is true, tell the artist to look at the picture and write it with " +
+        "File > Slice game sheet; report removedCount first if present (a clip showing a removed sprite loses " +
+        "that frame) and never say anything was written. A cell covering a sprite the sheet already has keeps " +
+        "that sprite's name and id (keptCount), so clips keep showing the same figure. rows lists sprites per " +
+        "row and whether pivots are at the feet or centred; sprites (only when there are few) are " +
+        "[x, y from the bottom, width, height, pivotX, pivotY] in Unity's convention, in the order spriteNames gives. " +
+        "The picture is for judging the whole cut (red outlines mean a check failed); the list is the source for " +
+        "single sprites. Errors: no game linked, a path the game does not have, no .meta yet (Unity has not " +
+        "imported it), no real transparency (a painted checkerboard or a white page).")]
+    public static async Task<IEnumerable<ContentBlock>> PreviewGameSheetSlicing(
+        [Description("The sheet's path inside the game, e.g. Assets/Hero/Hero.png, from the artist or from a clip's sprites; it must have a .meta.")] string texture,
+        CancellationToken ct)
+    {
+        var result = await PipeBridge.CallAsync("preview_game_sheet_slicing", new { texture }, ct);
+        var hasImage = result.ValueKind == JsonValueKind.Object
+                       && result.TryGetProperty("pngBase64", out var png) && png.ValueKind == JsonValueKind.String;
+        return hasImage ? [new TextContentBlock { Text = ReportWithoutImage(result) }, ImageBlock(result)]
+                        : [new TextContentBlock { Text = result.GetRawText() }];
+    }
+
     /// <summary>
     /// The report as text with the picture taken out: it travels once, as the
     /// image block. Left in, the base64 would be sent a second time as text —

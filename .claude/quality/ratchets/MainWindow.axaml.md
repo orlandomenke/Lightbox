@@ -1,6 +1,6 @@
 # src/Lightbox.App/Views/MainWindow.axaml
 
-budget: 4450
+budget: 4452
 
 ## Why it is here despite being XAML
 
@@ -367,3 +367,8 @@ leaves a number nobody can account for. So every reason above stays, and
   registration the Game clips docker took (a two-line checkbox, a four-line
   host), plus one line on the timeline ruler binding the active layer's key
   marks. The panel is its own `MotionPanel.axaml` on `MotionPanelViewModel`.
+- **→ 4,452** (2026-12-02): File ▸ *Slice game sheet…* (Q309) — one menu item
+  and its tooltip, two lines; a menu item has nowhere else to live. Why it is
+  not gated like *Write back* is said on its handler in
+  `MainWindow.ProjectFiling.cs`, not here, and the dialog is its own
+  `GameSheetSliceDialog.axaml`.
