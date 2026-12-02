@@ -94,6 +94,46 @@ public sealed record GameWriteBackCell(
     public bool Blocks => Status is GameWriteBackStatus.Stale or GameWriteBackStatus.Conflict or GameWriteBackStatus.Overflow;
 }
 
+/// <summary>What happens to the clip's timing (Q311).</summary>
+public enum GameTimingStatus
+{
+    /// <summary>The drawing layer's holds and order are the clip's; the <c>.anim</c> is not written.</summary>
+    Unchanged,
+
+    /// <summary>Changed here, not in Unity: the clip's sprite keys will be written.</summary>
+    Ready,
+
+    /// <summary>Changed here, but this clip's timing cannot be written yet, and the reason says why. Does not stop the cells.</summary>
+    NotWritten,
+
+    /// <summary>Changed here and, differently, in Unity since the clip was opened. Stops the write.</summary>
+    Stale,
+}
+
+/// <summary>One exposure of the clip: the sprite shown, from which frame, for how long.</summary>
+/// <param name="Start">The first timeline frame, from 0.</param>
+/// <param name="Sprite">The sprite's name; null for a blank key.</param>
+public sealed record GameTimingExposure(int Start, int Length, string? Sprite);
+
+/// <summary>What write-back will do to the clip's timing, and why.</summary>
+/// <param name="Clip">The clip, relative to the project.</param>
+/// <param name="Changes">One sentence per difference between the game's timing and the drawing layer's.</param>
+/// <param name="Before">The clip's timing as the game file holds it now.</param>
+/// <param name="After">The timing the drawing layer gives it; equal to <paramref name="Before"/> when unchanged.</param>
+public sealed record GameTimingChange(
+    GameTimingStatus Status,
+    string? Reason,
+    string? Clip,
+    IReadOnlyList<string> Changes,
+    IReadOnlyList<GameTimingExposure> Before,
+    IReadOnlyList<GameTimingExposure> After)
+{
+    internal static readonly GameTimingChange None = new(GameTimingStatus.Unchanged, null, null, [], [], []);
+
+    /// <summary>True for a status that stops the whole write.</summary>
+    public bool Blocks => Status == GameTimingStatus.Stale;
+}
+
 /// <summary>
 /// Everything a write-back would do, worked out without writing anything —
 /// what the dialog shows and what <c>preview_write_back</c> returns.
@@ -103,10 +143,13 @@ public sealed class GameWriteBackPlan
     internal GameWriteBackPlan(string root, string? refused, IReadOnlyList<GameWriteBackCell> cells, IReadOnlyList<string> notes,
         IReadOnlyDictionary<(string Texture, long Sprite), string> expected,
         IReadOnlyDictionary<string, GameWriteBackBackground>? backgrounds = null,
-        IReadOnlyDictionary<string, IReadOnlyList<SKRectI>>? slices = null)
+        IReadOnlyDictionary<string, IReadOnlyList<SKRectI>>? slices = null,
+        GameTimingChange? timing = null, GameClipEdit? clipEdit = null)
     {
         Slices = slices ?? new Dictionary<string, IReadOnlyList<SKRectI>>(StringComparer.OrdinalIgnoreCase);
         Backgrounds = backgrounds ?? new Dictionary<string, GameWriteBackBackground>(StringComparer.OrdinalIgnoreCase);
+        Timing = timing ?? GameTimingChange.None;
+        ClipEdit = clipEdit;
         Root = root;
         Refused = refused;
         Cells = cells;
@@ -132,6 +175,12 @@ public sealed class GameWriteBackPlan
     /// <summary>The hash each Ready cell must still have on disk when it is written.</summary>
     internal IReadOnlyDictionary<(string Texture, long Sprite), string> Expected { get; }
 
+    /// <summary>What happens to the clip's timing.</summary>
+    public GameTimingChange Timing { get; }
+
+    /// <summary>The <c>.anim</c> rewrite, when <see cref="Timing"/> is Ready.</summary>
+    internal GameClipEdit? ClipEdit { get; }
+
     /// <summary>
     /// Textures with no real transparency, by path, and the colour each Ready
     /// cell's redraw is laid on (Q312). Empty for a sheet whose alpha means
@@ -150,7 +199,8 @@ public sealed class GameWriteBackPlan
     public IEnumerable<GameWriteBackCell> Blockers => Cells.Where(c => c.Blocks);
 
     /// <summary>True when there is something to write and nothing stops it.</summary>
-    public bool CanWrite => Refused is null && !Blockers.Any() && Cells.Any(c => c.Status == GameWriteBackStatus.Ready);
+    public bool CanWrite => Refused is null && !Blockers.Any() && !Timing.Blocks
+        && (Cells.Any(c => c.Status == GameWriteBackStatus.Ready) || Timing.Status == GameTimingStatus.Ready);
 }
 
 /// <summary>
@@ -171,10 +221,20 @@ public sealed record GameWriteBackBackground(byte R, byte G, byte B, bool AlphaC
 /// <param name="Textures">Each texture rewritten, relative to the project.</param>
 /// <param name="Backups">Where each original was copied, full paths; empty with no backup folder.</param>
 /// <param name="Written">The cells written.</param>
+/// <param name="Clip">The clip whose timing was rewritten, relative to the project; null when its timing was not written.</param>
 public sealed record GameWriteBackResult(
     IReadOnlyList<string> Textures,
     IReadOnlyList<string> Backups,
-    IReadOnlyList<GameWriteBackCell> Written);
+    IReadOnlyList<GameWriteBackCell> Written,
+    string? Clip = null);
+
+/// <summary>
+/// The planned <c>.anim</c> rewrite: the bytes it must still have, the text to
+/// write, and the exposures the record takes on once it lands.
+/// </summary>
+/// <param name="Frames">Per key, the drawing shown and where: the record's exposures once it lands.</param>
+internal sealed record GameClipEdit(string Path, string Hash, string Text, IReadOnlyList<Lightbox.Import.Unity.UnityExposure> Exposures,
+    IReadOnlyList<(string Drawing, int Start, int Length)> Frames);
 
 /// <summary>
 /// A write-back that stopped. Nothing in the game project was changed unless

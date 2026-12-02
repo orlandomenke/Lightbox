@@ -41,7 +41,8 @@ namespace Lightbox.App.Services;
 /// <para>
 /// <b>A frame with nothing drawn is left alone</b> — a write-back on a half-done
 /// clip keeps the game's own sprites for the rest, so the game is never broken.
-/// The <c>.meta</c> and <c>.anim</c> are never written.
+/// The <c>.meta</c> is never written; the <c>.anim</c> only for its sprite keys,
+/// when the timing changed (GameLinkWriteBack.Timing.cs).
 /// </para>
 /// </remarks>
 public static partial class GameLinkWriteBack
@@ -65,13 +66,29 @@ public static partial class GameLinkWriteBack
         foreach (var t in source.Tracks.Where(t => t != drawn && t.Frames.Count > 0))
             notes.Add($"the renderer '{(t.Path.Length == 0 ? "root" : t.Path)}' has no drawing layer of its own and is not written");
 
-        // One entry per sprite, with every exposure that shows it.
+        var layer = scene.Layers.First(l => l.Id == drawn.DrawingLayerId);
+        var (timing, clipEdit) = PlanTiming(doc, source, drawn, layer, index, notes);
+        // An older record can only find drawings at the frames the clip opened
+        // with; after a re-time those show other drawings, and a cell would be
+        // written with its neighbour's. Stop rather than guess.
+        if (!Tracked(drawn) && drawn.Frames.Count > 0 && timing.Status == GameTimingStatus.NotWritten)
+            return new GameWriteBackPlan(index.Root,
+                "this clip was opened before Lightbox could follow a re-time, and its drawing layer has been re-timed since, so its drawings cannot be matched to their sprites; reopen the clip to write it back",
+                [], notes, expected, timing: timing);
+
+        // One entry per sprite, with every exposure that shows it. A clip opened
+        // since timing write-back finds each sprite's drawing by id, wherever a
+        // re-time or a cel drag has put it: a swap must not write each drawing
+        // into the other's cell. An older one has only the frames it opened with.
         var groups = new List<(GameSourceFrame Record, List<int> Starts)>();
-        foreach (var f in drawn.Frames)
+        var exposures = Tracked(drawn)
+            ? ShownOn(layer, scene.FrameCount, drawn).Where(s => s.Record is not null).Select(s => (Record: s.Record!, s.Start))
+            : drawn.Frames.Select(f => (Record: f, f.Start));
+        foreach (var (f, start) in exposures)
         {
             var at = f.Texture is null ? -1 : groups.FindIndex(g => string.Equals(g.Record.Texture, f.Texture, StringComparison.OrdinalIgnoreCase) && g.Record.Sprite == f.Sprite);
-            if (at >= 0) groups[at].Starts.Add(f.Start);
-            else groups.Add((f, [f.Start]));
+            if (at >= 0) groups[at].Starts.Add(start);
+            else groups.Add((f, [start]));
         }
 
         using var cache = new FrameBitmapCache();
@@ -239,22 +256,24 @@ public static partial class GameLinkWriteBack
             }
         }
 
-        return new GameWriteBackPlan(index.Root, null, cells, notes, expected, backgrounds, slices) { MixedBackground = mixed };
+        return new GameWriteBackPlan(index.Root, null, cells, notes, expected, backgrounds, slices, timing, clipEdit) { MixedBackground = mixed };
     }
 
     private static GameWriteBackResult WriteChecked(Doc doc, GameWriteBackPlan plan, GameWriteBackOptions options)
     {
         if (!plan.CanWrite)
             throw new GameWriteBackException(plan.Refused
-                ?? (plan.Blockers.FirstOrDefault() is { } b ? $"{b.Name}: {b.Reason}" : "nothing is drawn to write"));
+                ?? (plan.Blockers.FirstOrDefault() is { } b ? $"{b.Name}: {b.Reason}"
+                    : plan.Timing.Blocks ? $"{plan.Timing.Clip}: {plan.Timing.Reason}" : "nothing is drawn to write"));
         if (doc.GameSource is null) throw new GameWriteBackException("this document was not opened from a game clip");
 
         var ready = plan.Cells.Where(c => c.Status == GameWriteBackStatus.Ready).ToList();
         var staged = new List<(string Rel, string Full, string Temp, (long, DateTime) Stamp)>();
         var replaced = new List<string>();
+        string? clipWritten = null;
         try
         {
-            RecheckSlicing(plan, ready, doc);
+            var fresh = RecheckSlicing(plan, ready, doc);
 
             // ---- stage and prove every texture before replacing any ------------------
             foreach (var group in ready.GroupBy(c => c.TexturePath!, StringComparer.OrdinalIgnoreCase))
@@ -267,6 +286,12 @@ public static partial class GameLinkWriteBack
                 staged.Add((group.Key, full, temp, stamp));
                 Stage(full, temp, group.Key, cells, plan, options);
                 Prove(full, temp, group.Key, cells);
+            }
+            // The clip last, so a refused rename leaves its timing the one thing unwritten.
+            if (plan.ClipEdit is { } edit)
+            {
+                var (full, temp, stamp) = StageClip(plan, edit, fresh);
+                staged.Add((edit.Path, full, temp, stamp));
             }
 
             // ---- copy each original out, then replace ------------------------------
@@ -295,6 +320,12 @@ public static partial class GameLinkWriteBack
             {
                 File.Move(st.Temp, st.Full, overwrite: true);
                 replaced.Add(st.Rel);
+                if (plan.ClipEdit is { } landed && st.Rel == landed.Path)
+                {
+                    RecordTiming(doc.GameSource.Tracks.First(t => t.DrawingLayerId is not null), landed);
+                    clipWritten = landed.Path;
+                    continue;
+                }
                 foreach (var c in ready.Where(c => string.Equals(c.TexturePath, st.Rel, StringComparison.OrdinalIgnoreCase)))
                 {
                     var hash = HashPixels(c.Pixels!, c.Cell.Width * 4);
@@ -303,7 +334,7 @@ public static partial class GameLinkWriteBack
                             f.SourceHash = hash;
                 }
             }
-            return new GameWriteBackResult(replaced, backups, ready);
+            return new GameWriteBackResult(replaced.Where(r => r != clipWritten).ToList(), backups, ready, clipWritten);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
         {
@@ -352,7 +383,7 @@ public static partial class GameLinkWriteBack
     /// preview and the confirm leaves the old cell's pixels alone, so the hash
     /// cannot see it.
     /// </summary>
-    private static void RecheckSlicing(GameWriteBackPlan plan, IEnumerable<GameWriteBackCell> ready, Doc doc)
+    private static UnityProjectIndex RecheckSlicing(GameWriteBackPlan plan, IEnumerable<GameWriteBackCell> ready, Doc doc)
     {
         var index = UnityProjectScanner.Scan(plan.Root);
         var guids = doc.GameSource!.Tracks.SelectMany(t => t.Frames)
@@ -368,6 +399,7 @@ public static partial class GameLinkWriteBack
             if (problem is not null)
                 throw new GameWriteBackException($"{c.Name}: {problem}, since the preview; nothing was written");
         }
+        return index;
     }
 
     internal static string FullPath(string root, string rel)
@@ -378,13 +410,21 @@ public static partial class GameLinkWriteBack
             throw new GameWriteBackException($"{rel}: only PNG textures are written");
         if (UnityProjectScanner.IsLink(full))
             throw new GameWriteBackException($"{rel}: the texture is a link; links are not followed");
+        NoLinks(root, full, rel);
+        return full;
+    }
+
+    /// <summary>Refuses a file that is a link, or has one on the way to it from the root.</summary>
+    private static void NoLinks(string root, string full, string rel)
+    {
+        if (UnityProjectScanner.IsLink(full))
+            throw new GameWriteBackException($"{rel}: the file is a link; links are not followed");
         // Every folder between the root and the file too: a folder swapped for a
         // junction since the scan would otherwise be followed out of the project.
         var top = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         for (var d = Path.GetDirectoryName(full); d is not null && d.Length > top.Length; d = Path.GetDirectoryName(d))
             if (UnityProjectScanner.IsLink(d))
                 throw new GameWriteBackException($"{rel}: a folder on the way to it is a link; links are not followed");
-        return full;
     }
 
     /// <summary>The largest canvas a clip opens on (<see cref="UnityClipImportOptions.MaxCanvasSide"/>).</summary>

@@ -100,9 +100,10 @@ def main() -> int:
     # Without --sheets the real-sheet test has nothing to run on; leave it out
     # rather than report its skip as a failure.
     hero, sheets = "*.ARedrawnSpriteReachesTheTextureUnityLoadsAndNothingElseMoves", "*.EveryRealSheetSurvivesTheRoundTrip"
-    # The exported-sheet importer (B511) runs with the made-up fixture.
+    # The exported-sheet importer (B511) and timing write-back (Q311) run with the made-up fixture.
     importer = "*.TheShippedImporterKeepsOrderAndIdentityAcrossAReimport"
-    base = ["-method", hero, "-method", importer]
+    timing = "*.AHoldAndASwapReachTheClipUnityPlaysAndNothingElseMoves"
+    base = ["-method", hero, "-method", importer, "-method", timing]
     which = (["-method", sheets] if args.only_sheets
              else [*base, "-method", sheets] if args.sheets else base)
     run = subprocess.run([str(exe), *which, "-showLiveOutput"],

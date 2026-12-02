@@ -166,6 +166,32 @@ public class IpcGameLinkTests : BrushStateIsolated
     }
 
     [AvaloniaFact]
+    public async Task ThePreviewReportsWhatTimingWouldChangeAndWritesNone()
+    {
+        using var p = Hero();
+        var (vm, api) = await Linked(p);
+        Assert.True((await api.HandleAsync(Req("open_game_clip", new { clip = "Assets/Hero/Run.anim" }))).Ok);
+        var layer = vm.Doc.Scene.Layers.First(l => l.Id == vm.Doc.GameSource!.Tracks[0].DrawingLayerId);
+        (layer.Cels[2].Frame, layer.Cels[3].Frame) = (layer.Cels[3].Frame, layer.Cels[2].Frame);
+        var anim = Bytes(p, "Assets/Hero/Run.anim");
+
+        var resp = await api.HandleAsync(Req("preview_write_back"));
+
+        Assert.True(resp.Ok, resp.Error);
+        var report = resp.Payload!.Value;
+        // Timing alone is something to write: the artist's button, not the agent's.
+        Assert.True(report.GetProperty("canWrite").GetBoolean());
+        var timing = report.GetProperty("timing");
+        Assert.Equal("ready", timing.GetProperty("status").GetString());
+        Assert.Contains(timing.GetProperty("changes").EnumerateArray(), c => c.GetString()!.Contains("instead of Hero_2"));
+        var after = timing.GetProperty("after").EnumerateArray().ToList();
+        Assert.Equal(["Hero_1", "Hero_3", "Hero_2"], after.Select(e => e.GetProperty("sprite").GetString()));
+        Assert.Equal([0, 2, 3], after.Select(e => e.GetProperty("start").GetInt32()));
+        Assert.Contains("timing", report.GetProperty("next").GetString());
+        Assert.Equal(anim, Bytes(p, "Assets/Hero/Run.anim"));
+    }
+
+    [AvaloniaFact]
     public async Task ThePreviewNamesASheetWhoseRedrawIsLaidOnItsBackground()
     {
         // Q312: an RGB sheet with a white surround takes a redraw on white.

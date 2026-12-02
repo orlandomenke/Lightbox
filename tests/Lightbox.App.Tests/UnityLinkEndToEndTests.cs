@@ -81,7 +81,7 @@ public partial class UnityLinkEndToEndTests(ITestOutputHelper output) : BrushSta
 
         var list = Parse(await LightboxTools.ListGameClips(ct));
         output.WriteLine("list_game_clips: " + list);
-        Assert.Equal("LightboxLinkE2E", list.GetProperty("game").GetString());
+        Assert.Equal(Path.GetFileName(unity.Project), list.GetProperty("game").GetString());   // --project may name another fixture
         var run = list.GetProperty("clips").EnumerateArray().Single(c => c.GetProperty("clip").GetString() == Clip);
         Assert.Equal(12, run.GetProperty("fps").GetDouble());
         Assert.Equal(4, run.GetProperty("length").GetInt32());
