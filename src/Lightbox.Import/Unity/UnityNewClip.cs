@@ -36,6 +36,13 @@ public sealed record UnityNewClipFiles(byte[] Png, string TextureMeta, string An
 /// </remarks>
 public static class UnityNewClip
 {
+    /// <summary>
+    /// What a sheet made by New game clip carries in its <c>.meta</c>'s
+    /// <c>userData</c>, which Unity keeps and leaves to tools: growth requires
+    /// it, so only a sheet this made can grow (Q318).
+    /// </summary>
+    public const string SheetMarker = "lightbox-new-game-clip";
+
     /// <summary>The fastest rate a new clip may have; past this a key is shorter than a display refresh can show.</summary>
     public const double MaxSampleRate = 240;
 
@@ -152,7 +159,7 @@ public static class UnityNewClip
             "    internalID: 0\n    vertices: []\n    indices: \n    edges: []\n    weights: []\n" +
             "    secondaryTextures: []\n    spriteCustomMetadata:\n      entries: []\n" +
             "    nameFileIdTable: {}\n" +
-            "  mipmapLimitGroupName: \n  pSDRemoveMatte: 0\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n";
+            "  mipmapLimitGroupName: \n  pSDRemoveMatte: 0\n" + $"  userData: {SheetMarker}\n" + "  assetBundleName: \n  assetBundleVariant: \n";
     }
 
     private static string Anim(UnityNewClipSpec s) =>

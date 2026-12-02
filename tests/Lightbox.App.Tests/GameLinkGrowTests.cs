@@ -442,6 +442,25 @@ public class GameLinkGrowTests : IDisposable
         Assert.False(Plan(p, doc).CanWrite);
     }
 
+    /// <summary>
+    /// Q318 bound to the disk, not only to the record: a sheet without New game
+    /// clip's marker in its .meta never grows, however the document names it.
+    /// </summary>
+    [Fact]
+    public void ASheetWithoutNewGameClipsMarkerDoesNotGrow()
+    {
+        using var p = Game();
+        var doc = Create(p);
+        Ink(doc, 0, 0);
+        var metaPath = Path.Combine(p.Root, Sheet + ".meta");
+        File.WriteAllText(metaPath, File.ReadAllText(metaPath).Replace($"  userData: {UnityNewClip.SheetMarker}\n", "  userData: \n"));
+
+        var plan = Plan(p, doc);
+
+        Assert.Contains("not made by New game clip", plan.Refused);
+        Assert.False(plan.CanWrite);
+    }
+
     [Fact]
     public void ASheetUnityWouldScaleDownOrRescaleIsNotGrown()
     {

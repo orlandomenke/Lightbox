@@ -59,7 +59,7 @@ public static partial class GameLinkWriteBack
             return Refuse($"a {scene.Width}×{scene.Height} canvas is larger than any clip opens on");
         if (scene.Width != source.CanvasWidth || scene.Height != source.CanvasHeight || scene.Left != 0 || scene.Top != 0)
             return Refuse($"the canvas is {scene.Width}×{scene.Height} now and the clip was opened on {source.CanvasWidth}×{source.CanvasHeight}; every frame would land shifted, so nothing is written");
-        var drawn = source.Tracks.FirstOrDefault(t => t.DrawingLayerId is { } id && scene.Layers.Exists(l => l.Id == id));
+        var drawn = DrawnTrack(doc, orNull: true);
         if (drawn is null) return Refuse("the drawing layer the clip was opened with is gone");
 
         var notes = new List<string>();
@@ -366,7 +366,7 @@ public static partial class GameLinkWriteBack
                 replaced.Add(st.Rel);
                 if (plan.ClipEdit is { } landed && st.Rel == landed.Path)
                 {
-                    RecordTiming(doc.GameSource.Tracks.First(t => t.DrawingLayerId is not null), landed, addedRecords);
+                    RecordTiming(DrawnTrack(doc), landed, addedRecords);
                     clipWritten = landed.Path;
                     continue;
                 }
@@ -376,7 +376,7 @@ public static partial class GameLinkWriteBack
                     // unkeyed, so a clip rename refused next is followed by keying
                     // them, never by minting them a second time.
                     addedRecords = RecordsFor(growth, ready.Where(c => c.Added));
-                    doc.GameSource.Tracks.First(t => t.DrawingLayerId is not null).Frames.AddRange(addedRecords.Values);
+                    DrawnTrack(doc).Frames.AddRange(addedRecords.Values);
                     continue;
                 }
                 if (growth is not null && string.Equals(st.Rel, growth.Texture, StringComparison.OrdinalIgnoreCase))
@@ -413,6 +413,19 @@ public static partial class GameLinkWriteBack
     }
 
     // ---- helpers ---------------------------------------------------------------------
+
+    /// <summary>
+    /// The track whose drawing layer is written: the first whose layer still
+    /// exists. The plan and the write both ask this, so a record the write adds
+    /// lands on the track the plan read.
+    /// </summary>
+    private static GameSourceTrack DrawnTrack(Doc doc) => DrawnTrack(doc, orNull: false)!;
+
+    private static GameSourceTrack? DrawnTrack(Doc doc, bool orNull)
+    {
+        var found = doc.GameSource?.Tracks.FirstOrDefault(t => t.DrawingLayerId is { } id && doc.Scene.Layers.Exists(l => l.Id == id));
+        return found ?? (orNull ? null : throw new GameWriteBackException("the drawing layer the clip was opened with is gone"));
+    }
 
     /// <summary>
     /// Why a resolved sprite can no longer take a write at <paramref name="rect"/>,

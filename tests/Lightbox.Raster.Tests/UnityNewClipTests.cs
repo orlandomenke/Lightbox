@@ -42,6 +42,8 @@ public class UnityNewClipTests
         Assert.Contains("\n  textureType: 8\n", files.TextureMeta);
         // Sprites need a texture Unity does not rescale to a power of two.
         Assert.Contains("\n  nPOTScale: 0\n", files.TextureMeta);
+        // The mark growth requires (Q318), where Unity keeps a tool's own data.
+        Assert.Contains($"\n  userData: {UnityNewClip.SheetMarker}\n", files.TextureMeta);
     }
 
     [Fact]

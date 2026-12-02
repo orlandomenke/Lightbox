@@ -694,6 +694,11 @@ A sprite added in Unity in between stops the write rather than taking its cell.
   at once as `unkeyed`. If the clip's rename is then refused, the next
   write-back keys them instead of minting a second set. An unkeyed record is not
   part of the clip's timing until its keys land.
+- **Only a sheet New game clip made grows, by a mark on disk.** The sheet's
+  `.meta` carries `userData: lightbox-new-game-clip`. Unity keeps that field
+  for tools, and the end-to-end run shows it surviving Unity's own rewrites of
+  the `.meta`. Growth requires the mark, so a document naming any other sheet's
+  guid grows nothing, even a sheet sliced on a grid.
 - **The grid is bound to the clip's own sheet.** It is refused if:
   - the record or the clip shows a sprite on another texture;
   - the guid is missing, or the pivot is outside the cell.

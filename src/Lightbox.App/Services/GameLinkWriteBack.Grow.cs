@@ -123,6 +123,10 @@ public static partial class GameLinkWriteBack
             return Refuse($"the clip's sheet cannot be read: {e.Message}");
         }
         if (meta.Guid != guid) return Refuse($"{texture}.meta names another texture now");
+        // Only a sheet New game clip made carries the marker (Q318): a document
+        // naming any other sheet's guid, a grid-sliced one included, grows nothing.
+        if (UnityYaml.Parse(metaText, texture + ".meta").FirstOrDefault()?.Root["TextureImporter"]?["userData"]?.Text?.Trim() != UnityNewClip.SheetMarker)
+            return Refuse($"{texture} was not made by New game clip, so it does not grow; only its existing sprites can be redrawn");
         if (meta.SpriteMode != UnityTextureMeta.ModeMultiple)
             return Refuse($"{texture} is no longer a sheet of several sprites, so it cannot grow");
         if (meta.Problems.Count > 0)
@@ -157,7 +161,8 @@ public static partial class GameLinkWriteBack
         var assetName = Path.GetFileNameWithoutExtension(texture);
         var ids = new Dictionary<string, (long Id, string Name)>(StringComparer.Ordinal);
         string? newMeta = null;
-        if (fresh.Count > 0 && ImporterProblem(metaText, texture, growth) is { } settings) return Refuse(settings);
+        if ((fresh.Count > 0 || growth.Width != growth.OldWidth || growth.Height != growth.OldHeight)
+            && ImporterProblem(metaText, texture, growth) is { } settings) return Refuse(settings);
         if (fresh.Count > 0)
         {
             var rects = meta.Slices.Select(s => new UnitySpriteRect(s.Name, s.UnityX, s.UnityY, s.Width, s.Height, s.PivotX, s.PivotY)).ToList();
