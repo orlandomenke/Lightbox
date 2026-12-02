@@ -1,6 +1,6 @@
 # Linking a Unity project — open a game's clips, redraw them, write them back
 
-Status: **built** — steps 1–5: read, open, write-back core, the dialog, the project link and clips docker, and the MCP tools (`list_game_clips`, `open_game_clip`, `preview_write_back`). Decisions: Q300, Q301. Pillar 5 (one-click export to
+Status: **built** — steps 1–5: read, open, write-back core, the dialog, the project link and clips docker, and the MCP tools (`list_game_clips`, `open_game_clip`, `preview_write_back`), and timing write-back (Q311 stage 1, *Writing timing back*). Decisions: Q300, Q301, Q311. Pillar 5 (one-click export to
 game engines) gains its first *inbound* half.
 
 ## The job
@@ -222,7 +222,9 @@ The owner's condition (Q300): on a shared sheet, each frame must overwrite
    game cell after write* side by side, plus the whole atlas with the touched
    rects outlined. This is the human half. Nothing is written until confirmed.
 6. **Write** atomically (temp file + replace), keeping the PNG's size, bit
-   depth and colour type. The `.meta` and `.anim` are **never touched**: sprite
+   depth and colour type. The `.meta` and `.anim` are **never touched** (the
+   `.anim`'s sprite keys are, since Q311, when the timing changed; see *Writing
+   timing back*): sprite
    names, ids, rects and pivots stay, which is why the clip, controller and
    prefabs need nothing. Unity reimports the texture on focus.
 7. **Re-hash** and update `sourceHash`, so the next write-back is checked against
@@ -369,12 +371,117 @@ the build settled:
   docker's one-at-a-time gate, so the two never pull the list from under each
   other.
 
+## Writing timing back (Q311, stage 1)
+
+Status: **built** 2026-12-02. This reverses the line that used to open *What
+is deliberately not in this* ("Writing `.anim` files"), for timing only. Q311
+ordered it: holds and order first, new frames last. Q315 makes growing a sheet
+from empty the next step, so the `.anim` writer is a reusable piece
+(`UnityAnimWriter`), not code inside write-back.
+
+**What it writes.** The sprite keys of the clip's one `m_Sprite` curve, and
+nothing else. Each key's time and which *existing* sprite it references come
+from the drawing layer's exposures. `m_StopTime` changes only when the clip's
+length does. `pptrCurveMapping` (the binding constant's list of the curve's
+key values, one per key in key order) is rewritten to match the keys, because
+it describes them. Every other line of the file is copied as it was:
+other curves, events, settings, `m_Bounds`, line endings, and the floats Unity
+wrote. A clip whose timing did not change is not opened for writing at all,
+so it stays byte-identical.
+
+**How a drawing knows its sprite.** A re-time or a cel drag moves drawings
+around the sheet, so the record cannot find a drawing by frame number (the
+reason `Frame.Anchors` lives on the frame). Opening a clip now stores, on
+each exposure's record, the id of the drawing-layer drawing made for it
+(`GameSourceFrame.Drawing`). Write-back walks the drawing layer as it is now.
+Each exposure's drawing is matched to a record by that id, which gives the
+sprite. So:
+
+- **A longer or shorter hold** moves the following key times and, if the clip's
+  length changed, `m_StopTime`.
+- **Two drawings swapped** swap the sprites their keys reference. The pixels
+  follow the drawings: each sprite's cell is cut from wherever its drawing now
+  sits, not from the frame the record first gave it. Without that, a swap
+  would write each drawing into the other's cell.
+- **A drawing deleted** removes its key. The sprite stays in the sheet,
+  unreferenced, and the diff says it no longer shows.
+- **A drawing shown again** (the same drawing at a second place, by
+  reference) is a second key on the same sprite.
+- **A drawing with no record** is a new frame. The clip has no sprite for it,
+  so the timing is *not written — the clip has no sprite for it* (frame
+  named), and is left as it is. The cells can still be written; only the
+  timing waits for Q315. There is one exception: an **empty** drawing with no
+  record before the first exposure, or after the last one, is what opening
+  already puts there for a clip that starts late or a document that runs on.
+  It marks where the clip starts or stops and never becomes a key.
+- **A document opened before this** has no drawing ids, so its timing is never
+  written. Its cells are cut at the record's frames as before, but only while
+  the drawing layer's holds still match the record. Once they differ, those
+  frames show other drawings, and a cell would be written with its
+  neighbour's drawing. That was a latent fault before this change: the pixel
+  proof cannot see it, because the wrong drawing lands exactly inside the
+  right cell. So the whole plan is refused, with "reopen the clip to write it
+  back". A swap that leaves the holds as they were cannot be seen without ids.
+  That case remains, and only for clips opened by a build without timing
+  write-back.
+
+**Three-way, like the cells.** The record holds the timing as the clip was
+opened (the base), the file holds what Unity has now (theirs), and the
+drawing layer holds what the artist has now (ours). Comparisons are in frames,
+on the clip's own sample-rate grid, through the same `UnityClipTiming` that
+opening used, so a key Unity stored a hair off the grid does not count as a
+change.
+
+| ours vs base | theirs vs base | outcome |
+| --- | --- | --- |
+| same | any | nothing written; if theirs moved, a note says Unity's timing is kept |
+| changed | same | **written** |
+| changed | changed, equal to ours | nothing to write |
+| changed | changed, differs | **Stale**: stops the whole write, as a stale cell does |
+
+**Refused, as timing only (cells still go):** a clip driving more than one
+renderer (only one has a drawing layer, and the clip's length is shared), and
+a clip with any other object-reference curve (`pptrCurveMapping` is shared
+between them and its order cannot be shown safe). Each says why in the
+preview.
+
+**The write.** The `.anim` joins the textures in the one transaction. It is
+read under the same 16 MB cap as a scan. It is staged as
+`.<name>.anim.lightbox-write` beside it (the leading dot keeps Unity off it),
+and the bytes are checked against the hash taken at preview, so an edit
+in Unity after the preview stops the write. It is then **proved**: the staged
+file is read back by `UnityAnimReader` and must give exactly the planned
+exposures, the same name, rate, loop flag, and the same list of everything
+else the clip animates. That lines outside the rewritten spans are
+byte-identical is the writer's construction (it splices; it never
+re-serializes), and `UnityAnimWriterTests` pins it line by line. The write
+does not diff the file again. The file must also be plain UTF-8 that
+round-trips, or it is refused: re-encoding it would change lines the rewrite
+never meant to touch. It is copied into the same per-write backup folder as the
+textures and replaced by a rename, last, after the textures. If that rename
+is refused, `GameWriteBackException.Replaced` names what landed, as before.
+Once the clip lands, the record's exposures become the new timing, so the
+next preview compares against what was written.
+
+**The preview says what changed.** The plan carries a `GameTimingChange`:
+status, reason, and one line per difference ("Hero_1 holds 3 frames instead
+of 2", "exposure 3 shows Hero_3 instead of Hero_2", "the clip runs 7 frames
+instead of 6"), plus both exposure lists. The dialog shows it above the
+sprite rows. `preview_write_back` returns it as `timing`. Writing is still
+only the dialog's button. A timing change alone is enough to enable it.
+
+**Not changed by this:** the placeholder layer keeps the timing the clip was
+opened with. It is reference, and locked. Retiming it to match would change
+the document behind the artist's back. Events keep their times; if the clip
+got shorter, an event past the new end is named in the notes. Unity keeps such
+events, and they never fire.
+
 ## What is deliberately not in this
 
-- **Writing `.anim` files.** Changing timing, adding or removing frames, is a
-  later step with its own question: it needs new sprites in the `.meta`, which
-  means minting ids Unity will accept. Until then a frame added in Lightbox is
-  reported as *not written — the clip has no sprite for it*.
+- **New frames in the `.anim`.** Adding a frame needs a new sprite in the
+  `.meta`, which means minting ids Unity will accept (Q309, Q315). Until then a
+  drawing added in Lightbox is reported as *not written — the clip has no
+  sprite for it*, and the clip's timing is left alone while one is there.
 - **A live connection to the Unity Editor.** File-level only. Unity notices the
   changed PNG itself.
 - **Other engines.** The record has `engine` so Godot can follow; nothing else

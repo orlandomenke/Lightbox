@@ -214,8 +214,11 @@ on, and `preview_write_back` returns the check described below without writing
 anything: every sprite's status and reason, and a picture with a row per drawn
 or blocking sprite (blocking ones first, up to eleven), the game's cell on the
 left and the redraw on the right with the pivot marked, small cells enlarged by
-whole pixels. When a sprite it would write is also shown by other clips, it
-says so, because writing changes those clips as well. Linking a game is also
+whole pixels. It also reports what would happen to the clip's timing (see
+*Timing goes back too* below): the changes, the keys before and after, or the
+reason the timing would be left alone. When a sprite it would write is also
+shown by other clips, it says so, because writing changes those clips as well.
+Linking a game is also
 what lets a connected agent see it: once linked, the agent can open any sprite
 clip in that game and is shown the game's own pictures, which go to whichever
 AI provider the agent uses — worth knowing before you link art under an NDA. It works only on the game you linked: it
@@ -259,9 +262,39 @@ stays off until it is resolved. When you press it, Lightbox rewrites the sheet
 beside the original, decodes the result again and refuses unless every pixel
 outside your cells is byte-for-byte what it was; only then does it replace the
 sheet. The original is copied first to Lightbox's own folder, never into the
-game project, and the window says where. The `.meta` and `.anim` files are
-never touched, so Unity's clips, controllers and prefabs need nothing — Unity
-reimports the picture when you switch back to it.
+game project, and the window says where. The `.meta` file is never touched,
+so Unity's sprites, controllers and prefabs need nothing. Unity reimports the
+picture when you switch back to it.
+
+**Timing goes back too.** Retime the **Drawing** layer and the clip follows on
+the next write-back. Lengthen or shorten a hold, drag drawings into a
+different order, delete a drawing, or show a drawing again further on. Each
+drawing remembers which sprite it was made for, so its key follows it, and so
+does its picture: after a swap, each sprite still gets its own drawing. The
+window says what will change above the sprite rows, for example *Hero_1 holds
+3 frames instead of 2* or *the clip runs 7 frames instead of 6*. A timing
+change on its own is enough to enable **Write back**. Lightbox rewrites only the
+clip's sprite keys in the `.anim`, and its length when that changed. Every
+other curve, event and setting is left exactly as Unity wrote it, and a clip
+whose timing you did not change is not rewritten at all. The `.anim` is copied
+to the same backup folder first. Things to know:
+
+- **Only sprites the clip already has.** A drawing you added is *not written
+  — the clip has no sprite for it*. While one is on the layer, the clip's
+  timing is left as it is, though your drawings still go into their cells.
+  Adding frames comes later.
+- **Changed in Unity too?** If someone retimed the clip in Unity since you
+  opened it, and you retimed it differently here, nothing is written until you
+  reopen the clip. If only Unity changed it, Unity's timing is kept.
+- **Only one renderer.** A clip that also drives a second renderer, or animates
+  another object reference such as a material, keeps its timing. The window
+  says why.
+- **The Placeholder layer keeps the old timing.** It is the game as it was when
+  you opened the clip. Reopen the clip to see the game's new timing under your
+  drawings.
+- **Clips opened by an older Lightbox** have their timing left alone. If
+  their Drawing layer has been retimed, nothing is written at all, because
+  their drawings can no longer be matched to their sprites. Reopen the clip.
 
 A write-back changes the clip document too — it remembers what it wrote, so the
 next one can tell your own change from someone else's — so **save the clip

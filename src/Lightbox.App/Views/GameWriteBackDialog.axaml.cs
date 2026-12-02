@@ -173,10 +173,10 @@ public partial class GameWriteBackDialog : Window
         Rows.Clear();
         Sheets.Clear();
 
-        var blockers = plan?.Blockers.ToList() ?? [];
+        var blockers = (plan?.Blockers.Select(b => $"{b.Name}: {b.Reason}") ?? [])
+            .Concat(plan?.Timing is { Blocks: true } t ? [$"{Path.GetFileName(t.Clip)}: {t.Reason}"] : []).ToList();
         var notice = problem ?? plan?.Refused ?? (blockers.Count == 0 ? null : string.Join("\n",
-            blockers.Take(4).Select(b => $"{b.Name}: {b.Reason}")
-                .Append(blockers.Count > 4 ? $"…and {blockers.Count - 4} more." : null).OfType<string>()));
+            blockers.Take(4).Append(blockers.Count > 4 ? $"…and {blockers.Count - 4} more." : null).OfType<string>()));
         PlanNotice.IsVisible = notice is not null;
         PlanNoticeText.Text = notice is null ? null
             : (problem is null && plan?.Refused is null ? "Nothing will be written while these stand:\n" : "") + notice;
@@ -186,9 +186,30 @@ public partial class GameWriteBackDialog : Window
             foreach (var c in plan.Cells) Rows.Add(Row(c));
             foreach (var s in sheets) Sheets.Add(s);
         }
+        var timing = plan is null || problem is not null || plan.Refused is not null ? null : TimingSaid(plan.Timing);
+        TimingPanel.IsVisible = timing is not null;
+        TimingText.Text = timing;
         ClipRow.IsVisible = ClipBox.IsChecked == true || (plan?.Cells.Any(c => c.Status == GameWriteBackStatus.Overflow) ?? false);
         WriteButton.IsEnabled = plan?.CanWrite ?? false;
         StatusText.Text = string.Join(" ", new[] { _lastWrite, plan is null ? null : Summary(plan) }.OfType<string>());
+    }
+
+    /// <summary>
+    /// What the clip's timing will do, or null when it is the game's: the
+    /// changes when it will be written, the reason when it will not.
+    /// </summary>
+    private static string? TimingSaid(GameTimingChange t)
+    {
+        var clip = Path.GetFileName(t.Clip ?? "the clip");
+        var changes = string.Join("\n", t.Changes.Take(8).Select(c => "• " + char.ToUpperInvariant(c[0]) + c[1..] + ".")
+            .Append(t.Changes.Count > 8 ? $"…and {t.Changes.Count - 8} more." : null).OfType<string>());
+        return t.Status switch
+        {
+            GameTimingStatus.Ready => $"Timing: {clip} will be rewritten to the drawing layer's holds and order.\n{changes}",
+            GameTimingStatus.NotWritten => $"Timing: {clip} is left as it is: {t.Reason}.",
+            GameTimingStatus.Stale => $"Timing: {clip} — {t.Reason}." + (changes.Length > 0 ? $"\n{changes}" : ""),
+            _ => null,
+        };
     }
 
     private static string Summary(GameWriteBackPlan plan)
@@ -198,7 +219,8 @@ public partial class GameWriteBackDialog : Window
         var parts = new List<string>();
         if (ready.Count > 0)
             parts.Add($"{Count(ready.Count, "sprite")} will be written into {string.Join(", ", ready.Select(c => c.TexturePath).Distinct())}.");
-        else if (plan.Refused is null) parts.Add("Nothing is ready to write yet.");
+        else if (plan.Refused is null && plan.Timing.Status != GameTimingStatus.Ready) parts.Add("Nothing is ready to write yet.");
+        if (plan.Timing.Status == GameTimingStatus.Ready) parts.Add($"The timing will be written into {plan.Timing.Clip}.");
         if (undrawn > 0) parts.Add($"{Count(undrawn, "sprite")} not drawn yet {(undrawn == 1 ? "keeps its" : "keep their")} game picture.");
         parts.AddRange(plan.Notes.Select(n => char.ToUpperInvariant(n[0]) + n[1..] + "."));
         return string.Join(" ", parts);
@@ -340,7 +362,11 @@ public partial class GameWriteBackDialog : Window
         {
             var result = await Task.Run(() => GameLinkWriteBack.Write(_doc, plan, options));
             var names = string.Join(", ", result.Written.Select(c => c.Name));
-            _lastWrite = $"Wrote {names} into {string.Join(", ", result.Textures)}."
+            _lastWrite = string.Join(" ", new[]
+                {
+                    result.Written.Count == 0 ? null : $"Wrote {names} into {string.Join(", ", result.Textures)}.",
+                    result.Clip is null ? null : $"Wrote the timing into {result.Clip}.",
+                }.OfType<string>())
                 + (result.Backups.Count == 0 ? "" : $" The original{(result.Backups.Count == 1 ? " is" : "s are")} copied to {Path.GetDirectoryName(result.Backups[0])}.");
             _written?.Invoke();
         }

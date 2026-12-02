@@ -26,6 +26,12 @@
       <TextBlock x:Name="PlanNoticeText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" />
     </Border>
 
+    <!-- The clip's timing, when the drawing layer's holds or order differ
+         from the game's: what changes in the .anim, or why it is left alone. -->
+    <Border x:Name="TimingPanel" Classes="notice" IsVisible="False">
+      <TextBlock x:Name="TimingText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" />
+    </Border>
+
     <!-- One row per sprite: what the game shows today beside what it will
          show after the write. The automatic half of the check (the proof) runs
          inside the write; this is the half a person does. -->

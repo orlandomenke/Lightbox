@@ -221,6 +221,10 @@ public static class UnityClipImport
             drawing.Cels = Timeline(frameCount, sheets[0].Exposures, _ => new Frame());
             scene.Layers.Add(drawing);
             source.Tracks[0].DrawingLayerId = drawing.Id;
+            // Which drawing each exposure is, so write-back can follow a re-time
+            // or a cel drag back to the sprite (Q311): frame numbers move, ids do not.
+            foreach (var f in source.Tracks[0].Frames)
+                if (f.Start < frameCount) f.Drawing = drawing.Cels[f.Start].Frame?.Id;
 
             var doc = new Doc
             {
