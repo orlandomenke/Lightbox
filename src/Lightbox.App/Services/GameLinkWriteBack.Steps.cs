@@ -337,7 +337,7 @@ public static partial class GameLinkWriteBack
         }
     }
 
-    private static string FullPath(string root, string rel)
+    internal static string FullPath(string root, string rel)
     {
         var full = UnityProjectScanner.Inside(root, rel)
             ?? throw new GameWriteBackException($"{rel}: the path leaves the project");
@@ -362,7 +362,7 @@ public static partial class GameLinkWriteBack
     /// even a dangling one, or a folder is refused. The file is then created new,
     /// which fails on anything that appeared in between.
     /// </summary>
-    private static void ClearTemp(string temp, string label)
+    internal static void ClearTemp(string temp, string label)
     {
         var info = new FileInfo(temp);
         if (info.LinkTarget is not null || Directory.Exists(temp))

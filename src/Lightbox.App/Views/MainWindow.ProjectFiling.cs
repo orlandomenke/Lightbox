@@ -695,6 +695,17 @@ public partial class MainWindow
     }
 
     /// <summary>
+    /// <c>File ▸ Slice game sheet…</c> — Lightbox cuts a sheet of the linked
+    /// game and checks the cut; the artist confirms the picture before the
+    /// rects and pivots go into its <c>.meta</c> (Q309).
+    /// </summary>
+    private async void OnSliceGameSheetClicked(object? sender, RoutedEventArgs e)
+    {
+        var dialog = new GameSheetSliceDialog(_vm.GameLinkRoot, null);
+        await dialog.ShowDialog(this);
+    }
+
+    /// <summary>
     /// <c>File ▸ Export for a game engine…</c> — the entry point Pillar 5 did not have.
     /// </summary>
     /// <remarks>

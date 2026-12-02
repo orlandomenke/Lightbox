@@ -603,6 +603,27 @@ public static class LightboxTools
                         : [new TextContentBlock { Text = result.GetRawText() }];
     }
 
+    [McpServerTool(Name = "preview_game_sheet_slicing"), Description(
+        "How Lightbox would cut one PNG sprite sheet of the linked Unity game into sprites, writing nothing. " +
+        "Lightbox slices and checks its own cut: no overlapping rects, at most 2% of the drawing in no rect, " +
+        "one figure per rect, rects trimmed to their ink, and each row's pivots on that row's lowest foot " +
+        "(a jumping figure's pivot sits below its rect). While a check fails it retries with another noise " +
+        "floor, gap and joining of detached parts; howFound says what it settled on. sprites are in Unity's " +
+        "convention (rect x, y from the bottom, width, height; pivot normalised in the rect). removed names " +
+        "sprites the sheet has now that the new slicing would drop: a clip showing one loses that frame. " +
+        "The picture shows every rect, each row's ground line and each pivot. Only the artist writes, with " +
+        "File > Slice game sheet. A sheet with no real transparency (a painted checkerboard, a white page) is refused.")]
+    public static async Task<IEnumerable<ContentBlock>> PreviewGameSheetSlicing(
+        [Description("The sheet's path inside the game, e.g. Assets/Hero/Hero.png. It must have a .meta (Unity has imported it).")] string texture,
+        CancellationToken ct)
+    {
+        var result = await PipeBridge.CallAsync("preview_game_sheet_slicing", new { texture }, ct);
+        var hasImage = result.ValueKind == JsonValueKind.Object
+                       && result.TryGetProperty("pngBase64", out var png) && png.ValueKind == JsonValueKind.String;
+        return hasImage ? [new TextContentBlock { Text = ReportWithoutImage(result) }, ImageBlock(result)]
+                        : [new TextContentBlock { Text = result.GetRawText() }];
+    }
+
     /// <summary>
     /// The report as text with the picture taken out: it travels once, as the
     /// image block. Left in, the base64 would be sent a second time as text —

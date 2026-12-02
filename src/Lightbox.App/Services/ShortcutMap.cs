@@ -625,6 +625,9 @@ public sealed class ShortcutMap
             // suggestion an artist can bind here rather than a reflex to trip.
             new("file.writeBackToGame", "Write back to game", "File", null),
 
+            // Q309. Unbound for the same reason: its write goes into the game's .meta.
+            new("file.sliceGameSheet", "Slice game sheet", "File", null),
+
             // B58. The rig had no shortcut, no menu item and no binding, so the mode
             // could not be switched on and none of the editing behind it was
             // reachable. `Ctrl+R` is taken by the rulers, so this is the next key

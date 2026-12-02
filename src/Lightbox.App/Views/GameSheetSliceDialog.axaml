@@ -1,0 +1,54 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:Lightbox.App.Views"
+        x:Class="Lightbox.App.Views.GameSheetSliceDialog"
+        x:DataType="views:GameSheetSliceDialog"
+        Title="Slice game sheet"
+        Icon="/Assets/lightbox.ico"
+        Width="{StaticResource SizeWriteBackWidth}" SizeToContent="Height" MaxHeight="{StaticResource SizeWriteBackMaxHeight}"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+  <!-- The write-back dialog's sibling, and the same width: Tokens.axaml (SizeWriteBack*) says why. -->
+  <StackPanel Margin="{StaticResource DialogPadding}" Spacing="{StaticResource Space10}">
+
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+      <TextBlock Grid.Column="0" Width="{StaticResource SizeDialogLabel}" Text="Sheet" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" x:Name="SheetBox" LostFocus="OnSheetCommitted" KeyDown="OnSheetKeyDown"
+               PlaceholderText="A PNG in the linked game, e.g. Assets/Hero/Hero.png" />
+      <Button Grid.Column="2" x:Name="BrowseButton" Classes="text" Content="Browse…" Click="OnBrowse" />
+    </Grid>
+
+    <!-- Whatever stops the write, said before anything else. -->
+    <Border x:Name="PlanNotice" Classes="notice warning" IsVisible="False">
+      <TextBlock x:Name="PlanNoticeText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" />
+    </Border>
+
+    <!-- The picture the artist confirms: every rect, each row's ground, each pivot. -->
+    <ScrollViewer MaxHeight="{StaticResource SizeWriteBackList}" HorizontalScrollBarVisibility="Auto">
+      <Border BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" HorizontalAlignment="Left">
+        <Image x:Name="PictureImage" Stretch="Uniform" StretchDirection="DownOnly" MaxWidth="580" />
+      </Border>
+    </ScrollViewer>
+
+    <ItemsControl x:Name="CheckList" ItemsSource="{Binding Checks}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="x:String">
+          <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" Opacity="0.85" />
+
+    <UniformGrid x:Name="ButtonRow" Rows="1" ColumnSpacing="8" HorizontalAlignment="Right">
+      <Button x:Name="CloseButton" Classes="tertiary" Content="Close" Click="OnClose" IsCancel="True"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+              MinWidth="{StaticResource SizeDialogButton}" />
+      <Button x:Name="WriteButton" Classes="primary" Content="Write slicing" Click="OnWrite" IsDefault="True"
+              IsEnabled="False"
+              ToolTip.Tip="Writes these rects and pivots into the sheet's .meta. The old .meta is copied out of the game first."
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+              MinWidth="{StaticResource SizeDialogButton}" />
+    </UniformGrid>
+  </StackPanel>
+</Window>

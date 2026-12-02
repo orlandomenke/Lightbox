@@ -7,7 +7,8 @@ namespace Lightbox.App.Services;
 
 /// <summary>
 /// The Unity link's agent surface (step 5 of docs/DESIGN-unity-link.md):
-/// <c>list_game_clips</c>, <c>open_game_clip</c>, <c>preview_write_back</c>.
+/// <c>list_game_clips</c>, <c>open_game_clip</c>, <c>preview_write_back</c>,
+/// <c>preview_game_sheet_slicing</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -54,6 +55,7 @@ public sealed partial class IpcDocumentApi
                 "list_game_clips" => await ListGameClips(linked),
                 "open_game_clip" => await OpenGameClip(request, linked),
                 "preview_write_back" => await PreviewWriteBack(request, linked),
+                "preview_game_sheet_slicing" => await PreviewGameSheetSlicing(request, linked),
                 _ => Handle(request),
             };
         }
@@ -163,6 +165,65 @@ public sealed partial class IpcDocumentApi
         {
             clips.Release();
         }
+    }
+
+    // ---- preview_game_sheet_slicing (Q309) --------------------------------------------
+
+    private sealed class GameSheetRef
+    {
+        public string? Texture { get; set; }
+    }
+
+    /// <summary>
+    /// How Lightbox would slice a sheet of the linked game, and the picture the
+    /// artist confirms. A sheet is one the scan found by its <c>.meta</c>'s guid,
+    /// never a path the agent made up; and nothing is written — the write is
+    /// the artist's <i>Write slicing</i> in File ▸ Slice game sheet.
+    /// </summary>
+    private async Task<IpcProtocol.Response> PreviewGameSheetSlicing(IpcProtocol.Request request, string? linked)
+    {
+        var p = Payload<GameSheetRef>(request);
+        var (root, index) = await LinkedGame(linked);
+        var texture = (p.Texture ?? "").Replace('\\', '/');
+        var full = UnityProjectScanner.Inside(root, texture);
+        var known = full is not null && texture.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            && File.Exists(full + ".meta")
+            && UnityYaml.Parse(UnityProjectScanner.ReadBounded(full + ".meta", UnityYaml.MaxChars, texture + ".meta"), texture + ".meta")
+                .FirstOrDefault()?.Root["guid"]?.Text is { } guid
+            && string.Equals(index.AssetPath(guid), texture, StringComparison.OrdinalIgnoreCase);
+        if (!known)
+            throw new ArgumentException($"\"{Shortened(p.Texture)}\" is not a PNG sprite sheet the linked game has. " +
+                                        "Name one by its path inside the game, as Assets/Hero/Hero.png.");
+
+        var (plan, png) = await Task.Run(() =>
+        {
+            var plan = GameSheetSlice.Plan(root, texture);
+            using var bmp = GameSheetSlice.Picture(plan, maxSide: 1500);
+            using var image = SKImage.FromBitmap(bmp);
+            using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+            return (plan, Convert.ToBase64String(data.AsSpan()));
+        });
+        return IpcProtocol.Response.Success(new
+        {
+            Game = Path.GetFileName(root.TrimEnd('\\', '/')),
+            Texture = texture,
+            plan.Width,
+            plan.Height,
+            plan.CanWrite,
+            Refused = Scrub(plan.Refused, root),
+            HowFound = GameSheetSlice.HowFound(plan.Slicing),
+            Checks = plan.Slicing.Checks.Select(c => new { Check = c.Check.ToString(), c.Passed, c.Detail }).ToList(),
+            Attempts = plan.Slicing.Attempts.Count,
+            Sprites = plan.Sprites.Select(s => new
+            {
+                s.Name,
+                Rect = new[] { s.X, s.Y, s.Width, s.Height },
+                Pivot = new[] { s.PivotX, s.PivotY },
+            }).ToList(),
+            Kept = plan.Meta?.Kept ?? [],
+            Removed = plan.Meta?.Removed ?? [],
+            PngBase64 = png,
+        });
     }
 
     // ---- preview_write_back ----------------------------------------------------------
