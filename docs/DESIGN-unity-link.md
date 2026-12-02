@@ -296,8 +296,41 @@ build settled that the plan above did not:
     a corner case. All three downloaded sheets without transparency had a
     checkerboard painted into the pixels (the run cycle's "white" is a 20 px
     checker of `#ffffff` and `#eeeeee`). Repainting the checker under a redraw
-    was considered and deferred (Q313). Q314 replaced it: making the sheet really
-    transparent, its own step offered from the refusal, on the roadmap with its cost.
+    was considered and deferred (Q313). Q314 replaced it with the cleanup below.
+- **A painted checkerboard can be made really transparent (Q314)**:
+  `GameLinkWriteBack.PlanCleanup` and `Clean`, offered in the dialog beside the
+  refusal (`GameWriteBackPlan.MixedBackground` lists the sheets).
+  - **Recognising it.** `SheetChecker` reads the sheet's four edges. Its two
+    commonest colours must cover three quarters of them, each at least a
+    sixth, and must alternate (at least six changes, on two edges or more).
+    The alternation tells a checker from a sheet split into sky and ground,
+    whose lower half is art.
+  - **Which pixels go.** A pixel is checker when its colour lies within 12 of
+    the line between the two squares. That line runs 35% of their gap past each
+    end, because a JPEG-derived checker rings at every square's edge: on 04.png
+    the ringing was 4% of the background, left as specks when the line stopped
+    at the squares. Only checker pixels joined to the edge through other
+    checker pixels are keyed (a scanline flood over a bit mask), so a white
+    highlight inside a figure stays.
+  - **No square size is fitted.** Colour alone, plus joining the edge, takes
+    the blended seams and the ringing that a fitted pattern would have to model.
+  - **Its own step and its own proof.** It changes pixels outside every cell,
+    so it is never part of a write-back. The artist sees the cleaned sheet
+    first, and the file must hash the same at the write as at the preview.
+    The staged file is decoded beside the original. Every pixel must be
+    byte-identical, or have been opaque checker colour and now be all zero.
+    The count must equal the preview's. Then come the backup and the rename,
+    as for a write-back.
+  - **An RGB sheet comes out RGBA.** That is the only way a PNG holds
+    transparency. `sBIT` is dropped, because it describes the old colour type.
+  - **The record follows.** The cleanup changes the checker inside every cell,
+    so each recorded cell hash that matched the file before moves to the
+    cleaned pixels. The next write-back is checked against the cleaned sheet
+    rather than calling every cell stale.
+  - **On the real sheets:** the run cycle and 04.png come out clean apart from
+    checker enclosed between legs. The explosion keeps the checker inside its
+    glow, which was painted over the pattern and tinted it; the preview shows
+    that, and nothing can key it.
 - **The proof decodes the written file**, through the reader rather than the
   writer, beside the original — so it checks the encoder as well as the rects.
   `AWrongRectIsCaughtByTheProofAndNothingIsWritten` paints one pixel to the

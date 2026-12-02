@@ -29,6 +29,12 @@ public sealed record GameWriteBackOptions
     /// </summary>
     internal Func<SKRectI, SKRectI>? PaintAt { get; init; }
 
+    /// <summary>
+    /// Test seam: keys out these pixels too when a checkerboard is cleaned, so
+    /// the cleanup's proof can be shown to catch a pixel that was not checker.
+    /// </summary>
+    internal Func<int, int, bool>? KeyAlso { get; init; }
+
     /// <summary>Lightbox's own application data, outside every game project.</summary>
     public static string DefaultBackupDirectory() => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lightbox", "write-back");
@@ -133,6 +139,13 @@ public sealed class GameWriteBackPlan
     /// </summary>
     public IReadOnlyDictionary<string, GameWriteBackBackground> Backgrounds { get; }
 
+    /// <summary>
+    /// Textures refused because they have no real transparency and their edge is
+    /// not one colour, most often a painted checkerboard, which
+    /// <see cref="GameLinkWriteBack.PlanCleanup"/> can make really transparent (Q314).
+    /// </summary>
+    public IReadOnlyList<string> MixedBackground { get; init; } = [];
+
     /// <summary>The cells that stop the write, each with its reason.</summary>
     public IEnumerable<GameWriteBackCell> Blockers => Cells.Where(c => c.Blocks);
 
@@ -169,7 +182,7 @@ public sealed record GameWriteBackResult(
 /// and a later rename can be refused after an earlier one landed. The document's
 /// record matches every texture named there.
 /// </summary>
-public sealed class GameWriteBackException(string message, Exception? inner = null) : Exception(message, inner)
+public class GameWriteBackException(string message, Exception? inner = null) : Exception(message, inner)
 {
     /// <summary>Textures already replaced when it stopped, relative to the project; empty almost always.</summary>
     public IReadOnlyList<string> Replaced { get; init; } = [];

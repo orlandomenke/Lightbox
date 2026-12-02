@@ -26,6 +26,21 @@
       <TextBlock x:Name="PlanNoticeText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" />
     </Border>
 
+    <!-- The fix for a sheet with a checkerboard painted into it (Q314), offered
+         where the refusal is. The offer only shows the sheet as it would be,
+         below. The write is a second, separate control under the explanation,
+         never the offer changing its meaning: a double-click on the offer must
+         not be able to write the artist's game. Its own grid, so hiding it
+         leaves no gap. -->
+    <Grid x:Name="CleanupRow" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" IsVisible="False">
+      <TextBlock Grid.Column="0" x:Name="CleanupText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" VerticalAlignment="Center" />
+      <Button Grid.Column="1" x:Name="CleanupButton" Classes="text" Content="Make the sheet transparent…" Click="OnCleanup"
+              VerticalAlignment="Top"
+              ToolTip.Tip="Shows the sheet with the checkerboard round its sprites made transparent. Nothing is written until you confirm." />
+      <Button Grid.Row="1" Grid.Column="0" x:Name="CleanupConfirm" Classes="text" Content="Write it to the game" Click="OnCleanupConfirm"
+              IsVisible="False" HorizontalAlignment="Left" Margin="{StaticResource LineGap}" />
+    </Grid>
+
     <!-- One row per sprite: what the game shows today beside what it will
          show after the write. The automatic half of the check (the proof) runs
          inside the write; this is the half a person does. -->

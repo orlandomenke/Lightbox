@@ -165,6 +165,7 @@ public static partial class GameLinkWriteBack
         var readyByTexture = cells.Where(x => x.Status == GameWriteBackStatus.Ready)
             .GroupBy(x => x.TexturePath!, StringComparer.OrdinalIgnoreCase).ToList();
         var backgrounds = new Dictionary<string, GameWriteBackBackground>(StringComparer.OrdinalIgnoreCase);
+        var mixed = new List<string>();
         foreach (var group in readyByTexture)
         {
             string? problem = null;
@@ -186,6 +187,7 @@ public static partial class GameLinkWriteBack
             catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or GameWriteBackException)
             {
                 problem = e.Message;
+                if (e is MixedBackgroundException) mixed.Add(group.Key);
             }
             foreach (var cell in group)
             {
@@ -237,7 +239,7 @@ public static partial class GameLinkWriteBack
             }
         }
 
-        return new GameWriteBackPlan(index.Root, null, cells, notes, expected, backgrounds, slices);
+        return new GameWriteBackPlan(index.Root, null, cells, notes, expected, backgrounds, slices) { MixedBackground = mixed };
     }
 
     private static GameWriteBackResult WriteChecked(Doc doc, GameWriteBackPlan plan, GameWriteBackOptions options)
@@ -730,12 +732,20 @@ public static partial class GameLinkWriteBack
                 return l;
             })];
             if (found.Count > 1)
-                throw new GameWriteBackException($"{label} has no transparency{(rows.HasAlpha ? "" : " (an RGB file, with no alpha channel)")} "
+                throw new MixedBackgroundException($"{label} has no transparency{(rows.HasAlpha ? "" : " (an RGB file, with no alpha channel)")} "
                     + $"and the colours round its edge disagree ({string.Join(", ", found.Select(Hex))}{(found.Count >= 3 ? ", …" : "")}), "
                     + "a checkerboard painted into the pixels, say, so there is no one background colour to lay a redraw on. "
-                    + "Re-export it with an alpha channel, so its background is really transparent, and reopen the clip");
+                    + "If it is a checkerboard, the write-back window can make it really transparent; "
+                    + "or re-export it with an alpha channel and reopen the clip");
             var bg = found[0];
             return new GameWriteBackBackground(bg.R, bg.G, bg.B, rows.HasAlpha);
         }
     }
 }
+
+/// <summary>
+/// A sheet with no real transparency whose edge is not one colour: no background
+/// to lay a redraw on. The plan lists such sheets in
+/// <see cref="GameWriteBackPlan.MixedBackground"/>, where a checkerboard can be offered its cleanup (Q314).
+/// </summary>
+public sealed class MixedBackgroundException(string message) : GameWriteBackException(message);
