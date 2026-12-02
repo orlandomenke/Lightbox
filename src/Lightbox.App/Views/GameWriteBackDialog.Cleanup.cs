@@ -7,22 +7,20 @@ namespace Lightbox.App.Views;
 
 /// <summary>
 /// The fix offered beside a checkerboard refusal (Q314): make the sheet really
-/// transparent. Its own two presses, never part of a write-back, because it
-/// changes pixels outside every cell: the first shows the sheet as it would be,
-/// the second writes it.
+/// transparent. Never part of a write-back, because it changes pixels outside
+/// every cell: the offer shows the sheet as it would be, and a separate control
+/// under the explanation writes it.
 /// </summary>
 public partial class GameWriteBackDialog
 {
-    private const string CleanupOffer = "Make the sheet transparent…";
-
     private CheckerboardCleanup? _cleanup;
 
     /// <summary>Offers the fix for the first sheet the plan refused for having no one background colour.</summary>
     private void ShowCleanup(GameWriteBackPlan? plan)
     {
         _cleanup = null;
-        CleanupButton.Content = CleanupOffer;
         CleanupButton.IsEnabled = true;
+        CleanupConfirm.IsVisible = false;
         var texture = plan?.MixedBackground.FirstOrDefault();
         CleanupRow.IsVisible = texture is not null;
         CleanupText.Text = texture is null ? null
@@ -55,12 +53,12 @@ public partial class GameWriteBackDialog
             _cleanup = cleanup;
             Sheets.Clear();
             if (sheet is not null) Sheets.Add(sheet);
-            CleanupText.Text = $"The checkerboard is {cleanup.Colours!.Light.Hex} and {cleanup.Colours.Dark.Hex}. "
-                + $"{cleanup.Keyed:N0} pixels of it, all joined to the sheet's edge, become transparent; nothing else changes. "
-                + "Every clip that uses this sheet changes with it, and Unity reimports it.";
-            CleanupButton.Content = "Make it transparent";
-            CleanupButton.IsEnabled = true;
-            StatusText.Text = "Nothing has been written. Below: the sheet as it would come out.";
+            CleanupText.Text = $"The checkerboard is {cleanup.Colours!.Light.Hex} and {cleanup.Colours.Dark.Hex}: "
+                + $"{cleanup.Keyed:N0} pixels joined to the sheet's edge become transparent, below. Art in those colours "
+                + "that touches the background goes with them, so check the picture. "
+                + (BackupDirectory is null ? "No copy of the original is kept." : $"The original is copied to {BackupDirectory} first.");
+            CleanupConfirm.IsVisible = true;
+            StatusText.Text = "Nothing has been written. Every clip that uses this sheet changes with it, and Unity reimports it.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or GameWriteBackException)
         {
@@ -123,9 +121,7 @@ public partial class GameWriteBackDialog
         }
     }
 
-    private async void OnCleanup(object? sender, RoutedEventArgs e)
-    {
-        if (_cleanup is null) await PreviewCleanup();
-        else await Clean();
-    }
+    private async void OnCleanup(object? sender, RoutedEventArgs e) => await PreviewCleanup();
+
+    private async void OnCleanupConfirm(object? sender, RoutedEventArgs e) => await Clean();
 }

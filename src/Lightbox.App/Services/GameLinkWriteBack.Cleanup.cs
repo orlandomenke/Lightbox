@@ -103,13 +103,15 @@ public static partial class GameLinkWriteBack
             var hash = FileHash(full);
             using var stream = File.OpenRead(full);
             using var rows = PngRows.Open(stream, texture);
-            if ((long)rows.Width * rows.Height * 4 > options.MaxDecodedBytes)
+            if ((long)rows.Width * rows.Height * 4 > options.MaxDecodedBytes || (long)rows.Width * rows.Height > int.MaxValue)
                 return Refuse($"cleaning it means decoding more than the {options.MaxDecodedBytes:N0} bytes allowed");
             var (colours, problem) = Learn(rows, texture);
             if (colours is null) return Refuse(problem!);
 
             using var again = File.OpenRead(full);
             using var second = PngRows.Open(again, texture);
+            if (second.Width != rows.Width || second.Height != rows.Height)
+                return Refuse($"{texture} changed while it was being read; try again");
             var mask = Mask(second, colours, out var keyed);
             if (keyed == 0) return Refuse($"no pixel of {texture}'s checkerboard is joined to its edge");
             return new CheckerboardCleanup
@@ -124,7 +126,7 @@ public static partial class GameLinkWriteBack
                 Root = index.Root,
             };
         }
-        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or GameWriteBackException)
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or GameWriteBackException or ArgumentException)
         {
             return Refuse($"{texture} cannot be cleaned: {e.Message}");
         }
@@ -163,10 +165,12 @@ public static partial class GameLinkWriteBack
             .ToList();
         try
         {
+            // The stamp first: a change after it is caught at the rename, one
+            // before it by the hash.
+            var stamp = Stamp(full);
             if (FileHash(full) != plan.FileHash)
                 throw new GameWriteBackException($"{label} has changed since the preview; nothing was written");
             ClearTemp(temp, label);
-            var stamp = Stamp(full);
             Func<int, int, bool> keyed = options.KeyAlso is { } also ? (x, y) => plan.KeyedAt(x, y) || also(x, y) : plan.KeyedAt;
             StageClean(full, temp, label, plan, keyed);
             var (before, after) = ProveClean(full, temp, label, plan, cells);
@@ -259,13 +263,24 @@ public static partial class GameLinkWriteBack
         }
         rows.VerifyChunk();
 
-        // Scanline flood from every checker pixel on the edge.
+        return Flood(checker, w, h, out keyed);
+    }
+
+    /// <summary>
+    /// The pixels of <paramref name="open"/> joined to the sheet's edge through
+    /// other open pixels (4-way, scanline). The stack is bounded: a sheet built
+    /// to make it grow past what any real background needs is refused rather
+    /// than allowed to take the memory.
+    /// </summary>
+    internal static BitArray Flood(BitArray open, int w, int h, out long reached)
+    {
         var mask = new BitArray(w * h);
         var stack = new Stack<(int X, int Y)>();
-        bool Open(int x, int y) => checker[y * w + x] && !mask[y * w + x];
+        var limit = (long)w * h / 4 + 4L * (w + h) + 64;
+        bool Open(int x, int y) => open[y * w + x] && !mask[y * w + x];
         for (var x = 0; x < w; x++) { stack.Push((x, 0)); stack.Push((x, h - 1)); }
         for (var y = 0; y < h; y++) { stack.Push((0, y)); stack.Push((w - 1, y)); }
-        keyed = 0;
+        reached = 0;
         while (stack.Count > 0)
         {
             var (sx, sy) = stack.Pop();
@@ -274,18 +289,20 @@ public static partial class GameLinkWriteBack
             while (l > 0 && Open(l - 1, sy)) l--;
             while (r < w - 1 && Open(r + 1, sy)) r++;
             for (var x = l; x <= r; x++) mask[sy * w + x] = true;
-            keyed += r - l + 1;
+            reached += r - l + 1;
             foreach (var ny in (ReadOnlySpan<int>)[sy - 1, sy + 1])
             {
                 if (ny < 0 || ny >= h) continue;
                 var inRun = false;
                 for (var x = l; x <= r; x++)
                 {
-                    var open = Open(x, ny);
-                    if (open && !inRun) stack.Push((x, ny));
-                    inRun = open;
+                    var o = Open(x, ny);
+                    if (o && !inRun) stack.Push((x, ny));
+                    inRun = o;
                 }
             }
+            if (stack.Count > limit)
+                throw new GameWriteBackException("the sheet's background is too tangled to trace; nothing was written");
         }
         return mask;
     }
@@ -337,6 +354,7 @@ public static partial class GameLinkWriteBack
             var w = before.Width;
             var rowA = new byte[w * 4];
             var rowB = new byte[w * 4];
+            var clearedAt = new BitArray(w * before.Height);
             long cleared = 0;
             for (var y = 0; y < before.Height; y++)
             {
@@ -349,6 +367,7 @@ public static partial class GameLinkWriteBack
                     var nowClear = rowB.AsSpan(p, 4).IndexOfAnyExcept((byte)0) < 0;
                     if (!nowClear || rowA[p + 3] != 255 || !plan.Colours!.Matches(rowA[p], rowA[p + 1], rowA[p + 2]))
                         throw new GameWriteBackException($"{label}: the cleanup changed pixel ({x}, {y}), which was not checkerboard; nothing was written");
+                    clearedAt[y * w + x] = true;
                     cleared++;
                 }
                 foreach (var c in cells)
@@ -362,6 +381,13 @@ public static partial class GameLinkWriteBack
             after.VerifyChunk();
             // A keyed pixel that was transparent already cannot occur (the sheet
             // had none), so every keyed pixel is a changed one.
+            // And every cleared pixel is joined to the edge through cleared
+            // pixels: worked out again from the files, not taken from the plan's
+            // mask, so a fault in the planning flood cannot clear an enclosed
+            // highlight unseen.
+            Flood(clearedAt, w, before.Height, out var joined);
+            if (joined != cleared)
+                throw new GameWriteBackException($"{label}: the cleanup cleared {cleared - joined:N0} pixels not joined to the sheet's edge; nothing was written");
             if (cleared != plan.Keyed)
                 throw new GameWriteBackException($"{label}: the cleanup cleared {cleared:N0} pixels where the preview showed {plan.Keyed:N0}; nothing was written");
             return (shaBefore.ToDictionary(kv => kv.Key, kv => Convert.ToHexStringLower(kv.Value.GetHashAndReset())),

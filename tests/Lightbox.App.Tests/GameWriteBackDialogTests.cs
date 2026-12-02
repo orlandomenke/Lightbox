@@ -110,8 +110,9 @@ public class GameWriteBackDialogTests : IDisposable
         await d.Preview();
 
         var row = Find<Control>(d, "CleanupRow");
-        var button = Find<Button>(d, "CleanupButton");
+        var confirm = Find<Button>(d, "CleanupConfirm");
         Assert.True(row.IsVisible);
+        Assert.False(confirm.IsVisible);   // nothing to confirm before the sheet is shown
         Assert.False(Find<Button>(d, "WriteButton").IsEnabled);
         var original = Bytes(p, "Assets/Hero.png");
 
@@ -120,7 +121,16 @@ public class GameWriteBackDialogTests : IDisposable
         var sheet = Assert.Single(d.Sheets);
         Assert.Contains("transparent", sheet.Texture);
         Assert.Contains(sheet.Pixels.Pixels, c => c.Alpha == 0);
-        Assert.Equal("Make it transparent", button.Content);
+        Assert.True(confirm.IsVisible);   // a separate control writes, never the offer pressed twice
+        Assert.Contains(_backups, Find<TextBlock>(d, "CleanupText").Text);   // where the original goes, said before the press
+
+        // A new preview withdraws the cleanup until it lands: nothing previewed
+        // against the old plan can be confirmed meanwhile.
+        var again = d.Preview();
+        Assert.False(confirm.IsVisible);
+        await again;
+        Assert.Equal(original, Bytes(p, "Assets/Hero.png"));
+        await d.PreviewCleanup();
 
         await d.Clean();
 

@@ -195,6 +195,25 @@ public class CheckerboardCleanupTests : IDisposable
     }
 
     [Fact]
+    public void TheProofCatchesAnEnclosedHighlightKeyedOutAndNothingIsWritten()
+    {
+        // White, so checker-coloured, but enclosed by the figure: the proof works
+        // out joining the edge again from the files, not from the plan's mask.
+        using var p = CheckerHero(rgb: true);
+        var doc = Open(p);
+        var original = Bytes(p, "Assets/Hero.png");
+        var t = InTexture(201);
+        var plan = PlanCleanup(p, doc);
+        Assert.False(plan.KeyedAt(t.MidX, t.MidY));   // the planning flood left it
+
+        var e = Assert.Throws<GameWriteBackException>(() => GameLinkWriteBack.Clean(doc, plan,
+            Options() with { KeyAlso = (x, y) => x == t.MidX && y == t.MidY }));
+
+        Assert.Contains("not joined to the sheet's edge", e.Message);
+        Assert.Equal(original, Bytes(p, "Assets/Hero.png"));
+    }
+
+    [Fact]
     public void TheMetaAndClipAreNeverTouched()
     {
         using var p = CheckerHero(rgb: true);

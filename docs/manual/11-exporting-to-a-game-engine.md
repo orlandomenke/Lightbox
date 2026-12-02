@@ -282,8 +282,10 @@ sheet already shows a checkerboard round every sprite in the game.
 **Making a checkerboard sheet transparent.** Under the refusal the window offers
 **Make the sheet transparent…**. Press it and Lightbox looks for the checkerboard
 along the sheet's edge: two colours alternating all the way round. If it finds
-one, it shows the sheet as it would come out, names the two colours and says how
-many pixels go. Nothing is written yet. Press **Make it transparent** to do it.
+one, it shows the sheet as it would come out, names the two colours, says how
+many pixels go and where the original will be copied. Nothing is written yet.
+Check the picture, then press **Write it to the game**, which appears under the
+explanation, to do it.
 
 - Only checkerboard joined to the sheet's edge goes. A white highlight or a grey
   shadow enclosed by a figure stays, even where it matches a square's colour.

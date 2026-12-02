@@ -131,6 +131,7 @@ public partial class GameWriteBackDialog : Window
     {
         if (_doc is null || _writing) return;
         var generation = ++_generation;
+        ShowCleanup(null);   // a cleanup previewed against the last plan is withdrawn until this one lands
         var root = RootBox.Text?.Trim() ?? "";
         _previewedRoot = root;
         WriteButton.IsEnabled = false;
@@ -381,6 +382,7 @@ public partial class GameWriteBackDialog : Window
         BrowseButton.IsEnabled = !busy;
         ClipBox.IsEnabled = !busy;
         CleanupButton.IsEnabled = !busy;
+        CleanupConfirm.IsEnabled = !busy;
     }
 
     // ---- events --------------------------------------------------------------------
