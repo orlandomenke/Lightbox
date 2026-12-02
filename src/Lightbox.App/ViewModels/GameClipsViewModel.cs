@@ -299,6 +299,36 @@ public sealed partial class GameClipsViewModel : ObservableObject
     }
 
     /// <summary>
+    /// <i>New game clip</i> (Q315): makes the clip's four files in the linked
+    /// game and opens the document that grows it, under the docker's
+    /// one-at-a-time gate. The list is read again afterwards, so the new clip shows.
+    /// </summary>
+    /// <exception cref="GameWriteBackException">Why nothing was made.</exception>
+    public async Task<NewGameClipResult> CreateClip(NewGameClipRequest request)
+    {
+        if (_host.GameLinkRoot is not { } root)
+            throw new GameWriteBackException("no game is linked; link the Unity project in the Game clips docker first");
+        if (!TryHold()) throw new GameWriteBackException("the game clips docker is busy; try again in a moment");
+        NewGameClipResult result;
+        var generation = _generation;
+        var project = _host.ProjectDocker.Project;
+        try
+        {
+            result = await Task.Run(() => GameClipCreate.Create(root, request));
+            if (generation != _generation || !ReferenceEquals(project, _host.ProjectDocker.Project))
+                throw new GameWriteBackException($"the project changed while the clip was being made; its files are in the game ({string.Join(", ", result.Created)}), but no document was opened");
+            Open(request.Spec.Name, result.Doc);
+        }
+        finally
+        {
+            Release();
+        }
+        Status = $"Made {request.Spec.Name} in {request.Folder}. Draw its frames, then File ▸ Write back to game.";
+        _ = Rescan();
+        return result;
+    }
+
+    /// <summary>
     /// Holds the docker's one-at-a-time gate for an operation that is not the
     /// docker's own — an agent opening a clip — so neither pulls the list from
     /// under the other. False when something is already running.

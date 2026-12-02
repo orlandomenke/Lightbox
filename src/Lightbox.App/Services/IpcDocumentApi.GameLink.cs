@@ -321,6 +321,8 @@ public sealed partial class IpcDocumentApi
                 SharedWith = c.SharedWith.Select(Path.GetFileNameWithoutExtension).ToList(),
                 InkPastCell = c.Overflow == default ? null : new { c.Overflow.Left, c.Overflow.Top, c.Overflow.Right, c.Overflow.Bottom },
                 InkWillBeCut = c.Overflow != default && c.Status == GameWriteBackStatus.Ready ? true : (bool?)null,
+                // A sprite a grown sheet gains for a drawing that had none (Q315).
+                New = c.Added ? true : (bool?)null,
             }).ToList(),
             Notes = plan.Notes.Select(n => Scrub(n, root)).ToList(),
             // The clip's timing (Q311): what the drawing layer's holds and order

@@ -116,6 +116,7 @@ public partial class MainWindow
         ExportImageSequenceMenu.InputGesture = _shortcuts.Definitions.FirstOrDefault(d => d.Id == "file.exportImageSequence")?.Current;
         WriteBackToGameMenu.InputGesture = _shortcuts.Definitions.FirstOrDefault(d => d.Id == "file.writeBackToGame")?.Current;
         SliceGameSheetMenu.InputGesture = _shortcuts.Definitions.FirstOrDefault(d => d.Id == "file.sliceGameSheet")?.Current;
+        NewGameClipMenu.InputGesture = _shortcuts.Definitions.FirstOrDefault(d => d.Id == "file.newGameClip")?.Current;
     }
 
     /// <summary>
