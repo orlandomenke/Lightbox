@@ -160,6 +160,19 @@ tag with the right frame durations and any events you marked. It needs Unity's
 **2D Sprite** package, which every 2D template already has. Lightbox never
 touches Unity's own `.meta` files — Unity owns those.
 
+To change the art, export again over the same sheet and import again. The second
+import **updates** what the first made: each sprite keeps its identity, so
+prefabs, scenes and animators that use it still point at it, and each tag's clip
+(`Run.anim`) is rewritten where it is rather than copied beside itself. The clip's
+frames, timing, looping and events come from Lightbox each time, so an event
+added to that clip by hand in Unity is replaced; anything else on the clip, and
+borders set in the Sprite Editor, are kept. The importer script is written only
+when none is there yet, so an edited one survives — which also means a project
+that has the script from an export before December 2026 keeps that older one,
+which keyed clips of eleven or more frames out of order and duplicated clips on
+re-import. Delete `LightboxSheetImporter.cs` and export again to get the current
+one.
+
 **For Godot** you get the sheet, the sidecar and `lightbox_import.gd`. Put all
 three anywhere under `res://`, open the script in Godot's script editor and run
 it (**File ▸ Run**, or Ctrl+Shift+X): it finds every Lightbox sheet in the

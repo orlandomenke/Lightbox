@@ -505,6 +505,19 @@ The first run, on four downloaded sheets, found:
 Q309 (a self-checking Lightbox slicer that writes the `.meta` once the artist
 confirms) and Q312 (keep a sheet's background) came from that run.
 
+**The exported-sheet importer rides along (B511).** The same command also runs
+`TheShippedImporterKeepsOrderAndIdentityAcrossAReimport`, which is not the link
+at all but the other road into Unity: **Export for a game engine** in the Unity
+format, and the `LightboxSheetImporter.cs` it ships. It exports a twelve-frame
+document into `Assets/LightboxE2EImport`, lets Unity compile the script, runs its
+`Import` (`UnityE2E/RunImporter.cs`), points a prefab at `Walker_5`
+(`UnityE2E/ReferenceSprite.cs`), then re-exports with frame 5 recoloured and
+imports again. `UnityE2E/InspectImport.cs` reads back the clip's keys, every
+sprite's id and file id, every `.anim` in the folder and the prefab's sprite.
+The keys must run `_0` to `_11` in order, the ids must not change, the prefab
+must still hold `Walker_5`, and `Walk.anim` must be the only clip, with the
+same GUID.
+
 **What it does not prove.** The window and its menu (the dialog is driven, not
 clicked); the stdio MCP server process (the tool methods are called in-process);
 a GUI Editor noticing the change on focus (the test asks for the refresh);
