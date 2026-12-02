@@ -209,7 +209,8 @@ The owner's condition (Q300): on a shared sheet, each frame must overwrite
 2. **Check freshness**: re-hash each target cell in the file on disk against
    `sourceHash`. Any mismatch stops the whole write and names the cells.
 3. **Compose** the new texture in memory: start from the file's current bytes,
-   clear each target rect to transparent, paint the new cell. A sprite used by
+   clear each target rect to transparent (on a sheet with no real
+   transparency, to its background colour, below), paint the new cell. A sprite used by
    **another clip too** is listed in the dialog (*"also used by Dash"*) — the
    write is still correct, but the artist should know they are changing two clips.
 4. **Prove it**: diff the composed texture against the original. Every pixel
@@ -257,12 +258,46 @@ build settled that the plan above did not:
   (*"draws 14 px past its cell on the left"*) and stops the write unless the
   artist chooses to clip. Growing needs the `.meta` written, which this never does.
 - **The atlas is streamed, never held**: read by `PngRows`, written by
-  Lightbox's own `PngRowWriter` (8-bit RGBA, adaptive filters). Of the chunks
+  Lightbox's own `PngRowWriter` (8-bit, adaptive filters, RGBA or RGB). Of the chunks
   ahead of the image data, the known colour and physical ones and unknown ones
   marked safe to copy are carried over (PNG spec 14.2); the rest describe the
-  old image data — an APNG's animation control, say — and are dropped. An RGB texture is refused —
-  it cannot hold a cleared cell. Text chunks after the image data are not
-  carried over; Unity does not read them.
+  old image data — an APNG's animation control, say — and are dropped. Text
+  chunks after the image data are not carried over; Unity does not read them.
+- **A sheet with no real transparency keeps its background (Q312).** "No real
+  transparency" means an RGB file, or an RGBA file in which every alpha is 255.
+  On such a sheet a cleared cell would be wrong: a hole in an RGB file cannot be
+  stored at all, and in an RGBA file it is a see-through patch in a sheet the
+  game shows as opaque. So the plan reads the background colour off the sheet's
+  edge: every pixel of the first and last rows and columns that lies outside
+  every sprite's slice must agree within 6 per channel (the slicer's own
+  tolerance), and the first one is used. The slicer reads four corners; a
+  painted checkerboard can put the same square on all four corners, never on its
+  whole edge. Slices are left out because a sprite may touch the edge and a
+  write-back may have inked it: the adversary found a second write-back refused
+  as a "checkerboard" by ink the first had put on a corner. Only when slices
+  cover the whole edge (a grid cut to the edges) do the four corners decide, and
+  then a corner inked by a write does stop the next one. Each Ready cell's pixels are then laid on that
+  colour (unpremultiplied *over*, alpha 255), and the result is what is hashed,
+  pictured, proved and recorded. An RGB file is written back as colour type 2,
+  so `sBIT` and its other chunks still describe it. The plan carries the colour
+  per texture (`GameWriteBackPlan.Backgrounds`), the dialog and
+  `preview_write_back` (`laidOnBackground`) say it, and `Stage` reads the
+  colour again from the rows it rewrites. A sheet repainted after the preview,
+  with its cells untouched so their hashes still match, stops the write.
+  - **One translucent pixel anywhere** counts as real transparency, and the
+    sheet is written exactly as drawn, as before. Judging this needs every row,
+    so the plan reads the whole sheet, not only down to the lowest cell.
+  - **A redraw with no see-through pixel needs no background**: it lands the
+    same whatever surrounds it, so it is written on any opaque sheet, an RGB
+    one included, and only a redraw that is laid on something depends on the
+    colour staying put between preview and write.
+  - **An edge that is not one colour is refused**, with the colours named, and the
+    reason says to re-export it with an alpha channel. On real data this is not
+    a corner case. All three downloaded sheets without transparency had a
+    checkerboard painted into the pixels (the run cycle's "white" is a 20 px
+    checker of `#ffffff` and `#eeeeee`). Repainting the checker under a redraw
+    was considered and deferred (Q313). Q314 replaced it: making the sheet really
+    transparent, its own step offered from the refusal, on the roadmap with its cost.
 - **The proof decodes the written file**, through the reader rather than the
   writer, beside the original — so it checks the encoder as well as the rects.
   `AWrongRectIsCaughtByTheProofAndNothingIsWritten` paints one pixel to the
@@ -494,13 +529,16 @@ judge the cut rather than a count. Outcomes are PASS, NOT SLICEABLE (with
 what each slicer got wrong) and REFUSED (a write the link declines by design).
 
 The first run, on four downloaded sheets, found:
-- Three had no transparency at all. Two had a checkerboard painted into the
-  pixels and one had a white background.
+- Three had no transparency at all. All three have a checkerboard painted into
+  the pixels. One, the run cycle, looked white at first: it is an RGBA file
+  whose every alpha is 255, with a faint 20 px checker of `#ffffff` and
+  `#eeeeee` (Q313).
 - On the one real atlas, Unity's Automatic overlapped 31 rects (a halo of
   near-transparent pixels joins figures), and Lightbox's slicer left 32% of it
   uncut.
-- An RGB-only PNG is refused, and an opaque-white sheet gets a see-through
-  cell.
+- An RGB-only PNG was refused, and the opaque run cycle got a see-through
+  cell. Since Q312 and Q313 both are refused, with a reason that names the
+  checkerboard. A sheet with one flat background keeps it.
 
 Q309 (a self-checking Lightbox slicer that writes the `.meta` once the artist
 confirms) and Q312 (keep a sheet's background) came from that run.

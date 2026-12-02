@@ -95,8 +95,12 @@ public sealed record GameWriteBackCell(
 public sealed class GameWriteBackPlan
 {
     internal GameWriteBackPlan(string root, string? refused, IReadOnlyList<GameWriteBackCell> cells, IReadOnlyList<string> notes,
-        IReadOnlyDictionary<(string Texture, long Sprite), string> expected)
+        IReadOnlyDictionary<(string Texture, long Sprite), string> expected,
+        IReadOnlyDictionary<string, GameWriteBackBackground>? backgrounds = null,
+        IReadOnlyDictionary<string, IReadOnlyList<SKRectI>>? slices = null)
     {
+        Slices = slices ?? new Dictionary<string, IReadOnlyList<SKRectI>>(StringComparer.OrdinalIgnoreCase);
+        Backgrounds = backgrounds ?? new Dictionary<string, GameWriteBackBackground>(StringComparer.OrdinalIgnoreCase);
         Root = root;
         Refused = refused;
         Cells = cells;
@@ -116,14 +120,38 @@ public sealed class GameWriteBackPlan
     /// <summary>Anything else worth saying.</summary>
     public IReadOnlyList<string> Notes { get; }
 
+    /// <summary>Every sprite's rect on each texture, top-left pixels, as the plan saw the slicing; the background is read outside them.</summary>
+    internal IReadOnlyDictionary<string, IReadOnlyList<SKRectI>> Slices { get; }
+
     /// <summary>The hash each Ready cell must still have on disk when it is written.</summary>
     internal IReadOnlyDictionary<(string Texture, long Sprite), string> Expected { get; }
+
+    /// <summary>
+    /// Textures with no real transparency, by path, and the colour each Ready
+    /// cell's redraw is laid on (Q312). Empty for a sheet whose alpha means
+    /// something: those are written exactly as drawn.
+    /// </summary>
+    public IReadOnlyDictionary<string, GameWriteBackBackground> Backgrounds { get; }
 
     /// <summary>The cells that stop the write, each with its reason.</summary>
     public IEnumerable<GameWriteBackCell> Blockers => Cells.Where(c => c.Blocks);
 
     /// <summary>True when there is something to write and nothing stops it.</summary>
     public bool CanWrite => Refused is null && !Blockers.Any() && Cells.Any(c => c.Status == GameWriteBackStatus.Ready);
+}
+
+/// <summary>
+/// The colour a sheet with no real transparency shows around its sprites, read
+/// off its corners — what a redraw on that sheet is laid on (Q312).
+/// </summary>
+/// <param name="AlphaChannel">
+/// True for an RGBA file whose every pixel is opaque; false for an RGB file,
+/// which is written back as RGB.
+/// </param>
+public sealed record GameWriteBackBackground(byte R, byte G, byte B, bool AlphaChannel)
+{
+    /// <summary>The colour as <c>#rrggbb</c>.</summary>
+    public string Hex => $"#{R:x2}{G:x2}{B:x2}";
 }
 
 /// <summary>What a write-back wrote.</summary>

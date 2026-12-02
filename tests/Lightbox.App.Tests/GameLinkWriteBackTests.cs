@@ -629,4 +629,231 @@ public class GameLinkWriteBackTests : IDisposable
         Assert.Equal(128, px.Alpha);
         Assert.InRange(px.Red, 253, 255); // premultiplied would be ~128
     }
+
+    // ---- a sheet with no real transparency (Q312: keep the background) ----------
+
+    /// <summary>
+    /// The hero sheet with every pixel opaque: <paramref name="background"/> around
+    /// the cells, encoded as RGB (colour type 2) or as RGBA whose alpha says nothing (6).
+    /// Each figure sits inside its cell with background round it, as on a real
+    /// sheet, so the corners (two of them inside cells) show the background.
+    /// </summary>
+    internal static byte[] OpaqueAtlasPng(bool rgb, Func<int, int, SKColor> background)
+    {
+        const int w = 160, h = 100, inset = 3;
+        using var bmp = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, rgb ? SKAlphaType.Opaque : SKAlphaType.Unpremul));
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+                bmp.SetPixel(x, y, background(x, y));
+        foreach (var c in HeroCells)
+        {
+            var top = h - c.Y - c.H;
+            for (var y = top + inset; y < top + c.H - inset; y++)
+                for (var x = c.X + inset; x < c.X + c.W - inset; x++)
+                    bmp.SetPixel(x, y, c.Fill);
+        }
+        using var img = SKImage.FromBitmap(bmp);
+        var png = img.Encode(SKEncodedImageFormat.Png, 100).ToArray();
+        Assert.Equal(rgb ? 2 : 6, ColourType(png)); // the fixture is the kind it claims
+        return png;
+    }
+
+    internal static Project OpaqueHero(bool rgb, Func<int, int, SKColor> background)
+    {
+        var p = Hero();
+        p.Write("Assets/Hero.png", OpaqueAtlasPng(rgb, background));
+        return p;
+    }
+
+    /// <summary>The PNG colour type from the header: 2 is RGB, 6 is RGBA.</summary>
+    internal static int ColourType(byte[] png) => png[25];
+
+    internal static readonly SKColor Paper = new(255, 255, 255, 255);
+
+    private static SKColor Checker(int x, int y) =>
+        ((x / 8) + (y / 8)) % 2 == 0 ? new SKColor(255, 255, 255) : new SKColor(204, 204, 204);
+
+    [Fact]
+    public void AnRgbSheetIsWrittenOntoItsBackgroundAndStaysRgb()
+    {
+        using var p = OpaqueHero(rgb: true, (_, _) => Paper);
+        var doc = Open(p);
+        using var before = Read(p);
+        var cell = OnCanvas(doc, 201);
+        Fill(doc, 0, SKRectI.Create(cell.Left, cell.Top, cell.Width / 2, cell.Height), Ink);
+
+        var plan = Plan(p, doc);
+        Assert.True(plan.CanWrite, string.Join("; ", plan.Cells.Select(c => $"{c.Name}:{c.Status}:{c.Reason}")));
+        GameLinkWriteBack.Write(doc, plan, Options());
+
+        Assert.Equal(2, ColourType(Bytes(p, "Assets/Hero.png")));
+        using var after = Read(p);
+        var t = InTexture(201);
+        Assert.Equal(Ink, after.GetPixel(t.Left, t.Top));
+        Assert.Equal(Paper, after.GetPixel(t.Right - 1, t.Bottom - 1)); // undrawn: the sheet's white, not the old red
+        for (var y = 0; y < after.Height; y++)
+            for (var x = 0; x < after.Width; x++)
+                if (!t.Contains(x, y)) Assert.Equal(before.GetPixel(x, y), after.GetPixel(x, y));
+    }
+
+    [Fact]
+    public void AnOpaqueRgbaSheetGetsItsBackgroundNotAHole()
+    {
+        using var p = OpaqueHero(rgb: false, (_, _) => Paper);
+        var doc = Open(p);
+        using var before = Read(p);
+        var cell = OnCanvas(doc, 201);
+        Fill(doc, 0, SKRectI.Create(cell.Left, cell.Top, cell.Width / 2, cell.Height), Ink);
+        // A soft edge too: laid on white, it comes out a solid pale magenta.
+        Fill(doc, 0, SKRectI.Create(cell.Left + cell.Width / 2, cell.Top, 1, cell.Height), new SKColor(255, 0, 255, 128));
+
+        GameLinkWriteBack.Write(doc, Plan(p, doc), Options());
+
+        Assert.Equal(6, ColourType(Bytes(p, "Assets/Hero.png")));
+        using var after = Read(p);
+        var t = InTexture(201);
+        Assert.Equal(Ink, after.GetPixel(t.Left, t.Top));
+        Assert.Equal(Paper, after.GetPixel(t.Right - 1, t.Bottom - 1));
+        var soft = after.GetPixel(t.Left + t.Width / 2, t.Top);
+        Assert.Equal(255, soft.Alpha);
+        Assert.Equal((byte)255, soft.Red);
+        Assert.InRange(soft.Green, (byte)125, (byte)129); // half of white's 255
+        Assert.Equal((byte)255, soft.Blue);
+        for (var y = 0; y < after.Height; y++)
+            for (var x = 0; x < after.Width; x++)
+            {
+                if (t.Contains(x, y)) Assert.Equal(255, after.GetPixel(x, y).Alpha);
+                else Assert.Equal(before.GetPixel(x, y), after.GetPixel(x, y));
+            }
+    }
+
+    [Fact]
+    public void ThePreviewSaysTheRedrawIsLaidOnTheBackground()
+    {
+        using var p = OpaqueHero(rgb: true, (_, _) => Paper);
+        var doc = Open(p);
+        Fill(doc, 0, OnCanvas(doc, 201), Ink);
+
+        var plan = Plan(p, doc);
+
+        var bg = Assert.Single(plan.Backgrounds);
+        Assert.Equal("Assets/Hero.png", bg.Key);
+        Assert.Equal("#ffffff", bg.Value.Hex);
+        Assert.False(bg.Value.AlphaChannel);
+        Assert.Contains(plan.Notes, n => n.Contains("Assets/Hero.png") && n.Contains("#ffffff") && n.Contains("no transparency"));
+        // What the dialog pictures is what will be written: opaque, on white.
+        var ready = plan.Cells.Single(c => c.Sprite == 201);
+        Assert.Equal(ready.Pixels, ready.Drawn);
+        Assert.All(Enumerable.Range(0, ready.Pixels!.Length / 4), i => Assert.Equal(255, ready.Pixels[i * 4 + 3]));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASheetWhoseCornersDisagreeIsRefusedAndSaysWhy(bool rgb)
+    {
+        // A checkerboard painted into the pixels: no one colour to lay a
+        // redraw's empty half on.
+        using var p = OpaqueHero(rgb, Checker);
+        var doc = Open(p);
+        var c201 = OnCanvas(doc, 201);
+        Fill(doc, 0, SKRectI.Create(c201.Left, c201.Top, c201.Width / 2, c201.Height), Ink);
+        var original = Bytes(p, "Assets/Hero.png");
+
+        var plan = Plan(p, doc);
+
+        Assert.False(plan.CanWrite);
+        var cell = plan.Cells.Single(c => c.Sprite == 201);
+        Assert.Equal(GameWriteBackStatus.Stale, cell.Status);
+        Assert.Contains("edge", cell.Reason);
+        Assert.Contains("#ffffff", cell.Reason);
+        Assert.Contains("#cccccc", cell.Reason);
+        Assert.Contains("transparency", cell.Reason);
+        Assert.Empty(plan.Backgrounds);
+        Assert.Throws<GameWriteBackException>(() => GameLinkWriteBack.Write(doc, plan, Options()));
+        Assert.Equal(original, Bytes(p, "Assets/Hero.png"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFullyOpaqueRedrawNeedsNoBackgroundSoEvenACheckerSheetTakesIt(bool rgb)
+    {
+        // Nothing of the redraw is see-through, so nothing is laid on anything:
+        // the cell is the same whatever surrounds it, and the write goes ahead.
+        using var p = OpaqueHero(rgb, Checker);
+        var doc = Open(p);
+        using var before = Read(p);
+        Fill(doc, 0, OnCanvas(doc, 201), Ink);
+
+        var plan = Plan(p, doc);
+        Assert.True(plan.CanWrite, string.Join("; ", plan.Cells.Select(c => $"{c.Name}:{c.Status}:{c.Reason}")));
+        GameLinkWriteBack.Write(doc, plan, Options());
+
+        Assert.Equal(rgb ? 2 : 6, ColourType(Bytes(p, "Assets/Hero.png")));
+        using var after = Read(p);
+        var t = InTexture(201);
+        for (var y = 0; y < after.Height; y++)
+            for (var x = 0; x < after.Width; x++)
+                Assert.Equal(t.Contains(x, y) ? Ink : before.GetPixel(x, y), after.GetPixel(x, y));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASecondWriteBackIsNotFooledByInkTheFirstLeftOnACorner(bool rgb)
+    {
+        // Hero_1's cell holds the sheet's bottom-left corner. The first write
+        // puts ink there; the corner is a sprite's pixel, not the background,
+        // and must not read as a checkerboard the next time.
+        using var p = OpaqueHero(rgb, (_, _) => Paper);
+        var doc = Open(p);
+        var cell = OnCanvas(doc, 201);
+        Fill(doc, 0, SKRectI.Create(cell.Left, cell.Top, cell.Width / 2, cell.Height), Ink);
+        GameLinkWriteBack.Write(doc, Plan(p, doc), Options());
+        using (var first = Read(p)) Assert.Equal(Ink, first.GetPixel(0, 99));
+
+        Fill(doc, 0, SKRectI.Create(cell.Left, cell.Top, 4, 4), new SKColor(0, 200, 0));
+        var again = Plan(p, doc);
+
+        Assert.True(again.CanWrite, string.Join("; ", again.Cells.Select(c => $"{c.Name}:{c.Status}:{c.Reason}")));
+        Assert.Equal("#ffffff", again.Backgrounds["Assets/Hero.png"].Hex);
+    }
+
+    [Fact]
+    public void ASheetWithRealTransparencyIsNotGivenABackground()
+    {
+        // The hero sheet's surround is alpha 40: real transparency, so as before.
+        using var p = Hero();
+        var doc = Open(p);
+        var cell = OnCanvas(doc, 201);
+        Fill(doc, 0, SKRectI.Create(cell.Left, cell.Top, cell.Width / 2, cell.Height), Ink);
+
+        var plan = Plan(p, doc);
+        GameLinkWriteBack.Write(doc, plan, Options());
+
+        Assert.Empty(plan.Backgrounds);
+        Assert.DoesNotContain(plan.Notes, n => n.Contains("transparency"));
+        using var after = Read(p);
+        Assert.Equal(0, after.GetPixel(InTexture(201).Right - 1, InTexture(201).Bottom - 1).Alpha);
+    }
+
+    [Fact]
+    public void ABackgroundChangedBetweenThePreviewAndTheWriteStopsIt()
+    {
+        // The cells are untouched, so their hashes still match; only the
+        // surround changed, and the redraw would land on the old colour.
+        using var p = OpaqueHero(rgb: true, (_, _) => Paper);
+        var doc = Open(p);
+        Fill(doc, 0, OnCanvas(doc, 201), Ink);
+        var plan = Plan(p, doc);
+        p.Write("Assets/Hero.png", OpaqueAtlasPng(rgb: true,
+            (x, y) => HeroCells.Any(c => InTexture(c.Id).Contains(x, y)) ? Paper : new SKColor(240, 240, 240)));
+        var changed = Bytes(p, "Assets/Hero.png");
+
+        var e = Assert.Throws<GameWriteBackException>(() => GameLinkWriteBack.Write(doc, plan, Options()));
+
+        Assert.Contains("background", e.Message);
+        Assert.Equal(changed, Bytes(p, "Assets/Hero.png"));
+    }
 }

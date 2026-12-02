@@ -20,3 +20,16 @@ Still to settle when it is built: how the background colour is found. The
 sheet's corners, as `StripSlicer.Occupancy` already does, is the obvious
 reading. A painted checkerboard has no single background colour, and is
 probably refused with that reason.
+
+**Built 2026-12-02.** The background is read off the sheet's edge outside
+every sprite's slice (the four corners only when slices cover all of it), which
+must agree within 6 per channel, the slicer's tolerance. The edge rather than the
+corners because a checkerboard can put one square on every corner, and slices
+left out because a write-back may have inked a sprite at the edge. "No real
+transparency" means an RGB file, or an RGBA file in which every alpha is 255;
+one translucent pixel anywhere and the sheet is written as drawn, as before.
+An edge that disagrees is refused, with the colours named; a fully opaque redraw needs no background and is written on any sheet. Reading the real
+sheets pixel by pixel showed that all three without transparency are painted
+checkerboards, the run cycle included (`#ffffff` and `#eeeeee`, 20 px squares).
+So the rule refuses every one of them, which was asked as Q313 and kept.
+See `docs/DESIGN-unity-link.md`.
