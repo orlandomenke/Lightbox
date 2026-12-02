@@ -69,17 +69,17 @@ public static class GameClipCreate
     {
         if (Problem(root, request) is { } problem) throw new GameWriteBackException(problem);
         var spec = request.Spec;
-        var index = UnityProjectScanner.Scan(root);
-        bool Taken(string g) => index.AssetPath(g) is not null;
-        var texGuid = UnityNewClip.NewGuid(Taken, guids);
-        var animGuid = UnityNewClip.NewGuid(g => Taken(g) || g == texGuid, guids);
-
+        string texGuid;
         UnityNewClipFiles files;
         try
         {
+            var index = UnityProjectScanner.Scan(root);
+            bool Taken(string g) => index.AssetPath(g) is not null;
+            texGuid = UnityNewClip.NewGuid(Taken, guids);
+            var animGuid = UnityNewClip.NewGuid(g => Taken(g) || g == texGuid, guids);
             files = UnityNewClip.Make(spec, texGuid, animGuid);
         }
-        catch (ArgumentException e)
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException or FormatException)
         {
             throw new GameWriteBackException(e.Message, e);
         }

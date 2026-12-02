@@ -221,8 +221,8 @@ public partial class GameWriteBackDialog : Window
         var parts = new List<string>();
         var added = ready.Count(c => c.Added);
         if (added > 0)
-            parts.Add($"{Count(added, "new sprite")} will be added to {string.Join(", ", ready.Where(c => c.Added).Select(c => c.TexturePath).Distinct())}, "
-                + "and named in its .meta; no sprite already in it moves.");
+            parts.Add($"{Count(added, "new sprite")} will be added to {string.Join(", ", ready.Where(c => c.Added).Select(c => c.TexturePath).Distinct())}; "
+                + "no sprite already in it moves.");
         if (ready.Count > added)
             parts.Add($"{Count(ready.Count - added, "sprite")} will be written into {string.Join(", ", ready.Where(c => !c.Added).Select(c => c.TexturePath).Distinct())}.");
         else if (plan.Refused is null && plan.Timing.Status != GameTimingStatus.Ready) parts.Add("Nothing is ready to write yet.");

@@ -461,6 +461,12 @@ Things to know:
 - **Redrawing a frame** that already has a sprite rewrites its cell, as for any
   clip. **Deleting a drawing** removes its key, but its sprite stays in the
   sheet, because something in the game may still use it.
+- **What you set in Unity stays.** A physics shape, a 9-slice border, an
+  outline or a rig you give a sprite in Unity's Sprite Editor comes through
+  every later write-back untouched.
+- **Unity's import settings for the sheet matter.** If its Max Size is smaller
+  than the sheet would grow to, or it is set to rescale to a power of two,
+  nothing is written. The window says which setting to change.
 - **An empty drawing** becomes a blank key, a frame where nothing shows, not a
   sprite.
 - **Changed in Unity?** If a sprite was added to the sheet in Unity after the

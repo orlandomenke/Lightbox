@@ -66,11 +66,18 @@ public static class UnityTextureMetaWriter
     /// instead (Q316); one that covers none keeps its proposed name unless an
     /// old sprite had it.
     /// </param>
+    /// <param name="keepUnmoved">
+    /// Growing a sheet (Q315): an old sprite kept at exactly its old rect is
+    /// copied as it was, every line — its pivot, border, outline, physics shape,
+    /// rig and custom data — rather than written fresh, so nothing an artist set
+    /// on it in Unity is lost. Off for slicing, which re-cuts every rect.
+    /// </param>
     /// <exception cref="FormatException">
     /// Not a texture's <c>.meta</c>, no sprite sheet block to write into, or a
     /// sprite this cannot write so that it reads back as itself.
     /// </exception>
-    public static UnityMetaSpriteWrite WithSprites(string text, string label, string assetName, IReadOnlyList<UnitySpriteRect> sprites)
+    public static UnityMetaSpriteWrite WithSprites(string text, string label, string assetName, IReadOnlyList<UnitySpriteRect> sprites,
+        bool keepUnmoved = false)
     {
         if (sprites.Count > UnityTextureMetaReader.MaxSprites)
             throw new FormatException($"{label}: more than {UnityTextureMetaReader.MaxSprites} sprites.");
@@ -94,8 +101,8 @@ public static class UnityTextureMetaWriter
         // An id is the sprite's own internalID, or — written by an older Unity —
         // the entry for its name in internalIDToNameTable, as the reader takes it.
         var legacy = LegacyIds(importer["internalIDToNameTable"]);
-        var old = new List<(string Name, long Id, string SpriteId, int X, int Y, int W, int H)>();
-        var loses = new SortedSet<string>(StringComparer.Ordinal);
+        var old = new List<(string Name, long Id, string SpriteId, int X, int Y, int W, int H, bool OwnId)>();
+        var oldLoses = new List<List<string>>();
         var mode = importer["spriteMode"] is { } m && m.TryLong(out var mv) ? mv : 0;
         if (mode == UnityTextureMeta.ModeMultiple && importer.At("spriteSheet.sprites") is { Kind: UnityYamlNode.NodeKind.Sequence } list)
         {
@@ -106,11 +113,15 @@ public static class UnityTextureMetaWriter
                 if (id == 0) continue;
                 var r = s["rect"];
                 int Int(string k) => r?[k] is { } v && v.TryDouble(out var d) ? (int)Math.Round(d) : 0;
-                old.Add((n, id, s["spriteID"]?.Text is { Length: 32 } sid ? sid : SpriteId(guid, n), Int("x"), Int("y"), Int("width"), Int("height")));
-                if (s["border"] is { } b && new[] { "x", "y", "z", "w" }.Any(k => b[k]?.Text is { } t && t != "0")) loses.Add("9-slice borders");
-                if (s["outline"] is { Items.Count: > 0 }) loses.Add("custom outlines");
-                if (s["physicsShape"] is { Items.Count: > 0 }) loses.Add("physics shapes");
-                if (s["bones"] is { Items.Count: > 0 } || s["vertices"] is { Items.Count: > 0 }) loses.Add("a skinning rig");
+                var own = s["internalID"] is { } ownNode && ownNode.TryLong(out var ov) && ov != 0;
+                old.Add((n, id, s["spriteID"]?.Text is { Length: 32 } sid ? sid : SpriteId(guid, n), Int("x"), Int("y"), Int("width"), Int("height"), own));
+                var lost = new List<string>();
+                if (s["border"] is { } b && new[] { "x", "y", "z", "w" }.Any(k => b[k]?.Text is { } t && t != "0")) lost.Add("9-slice borders");
+                if (s["outline"] is { Items.Count: > 0 }) lost.Add("custom outlines");
+                if (s["physicsShape"] is { Items.Count: > 0 }) lost.Add("physics shapes");
+                if (s["bones"] is { Items.Count: > 0 } || s["vertices"] is { Items.Count: > 0 }) lost.Add("a skinning rig");
+                if (s["customData"]?.Text is { Length: > 0 }) lost.Add("custom data");
+                oldLoses.Add(lost);
             }
         }
         // A Single texture's one sprite is the whole picture; no cell is it.
@@ -145,7 +156,7 @@ public static class UnityTextureMetaWriter
         if (removedSingle is not null) oldNames.Add(removedSingle);
         var used = new HashSet<string>(Enumerable.Range(0, sprites.Count).Where(i => matchOf[i] >= 0).Select(i => old[matchOf[i]].Name), StringComparer.Ordinal);
         var taken = new HashSet<long>(old.Select(o => o.Id).Concat(legacy.Values)) { UnitySpriteRef.SingleSpriteFileId };
-        var written = new List<(UnitySpriteRect Sprite, long Id, string SpriteId)>();
+        var written = new List<(UnitySpriteRect Sprite, long Id, string SpriteId, int Copy)>();
         var kept = new List<string>();
         var added = new List<string>();
         var next = 0;
@@ -155,7 +166,9 @@ public static class UnityTextureMetaWriter
             if (matchOf[i] >= 0)
             {
                 var o = old[matchOf[i]];
-                written.Add((s with { Name = o.Name }, o.Id, o.SpriteId));
+                // Unmoved, with its own id: copied whole when the caller asks (growth).
+                var copy = keepUnmoved && o.OwnId && (s.X, s.Y, s.Width, s.Height) == (o.X, o.Y, o.W, o.H) ? matchOf[i] : -1;
+                written.Add((s with { Name = o.Name }, o.Id, o.SpriteId, copy));
                 kept.Add(o.Name);
                 continue;
             }
@@ -173,9 +186,11 @@ public static class UnityTextureMetaWriter
             used.Add(name);
             var id = InternalId(guid, name, taken);
             taken.Add(id);
-            written.Add((s with { Name = name }, id, SpriteId(guid, name)));
+            written.Add((s with { Name = name }, id, SpriteId(guid, name), -1));
             added.Add(name);
         }
+        var copied = written.Where(w => w.Copy >= 0).Select(w => w.Copy).ToHashSet();
+        var loses = new SortedSet<string>(oldLoses.Where((_, j) => !copied.Contains(j)).SelectMany(l => l), StringComparer.Ordinal);
         var removed = old.Where((_, j) => !oldTaken[j]).Select(o => o.Name).ToList();
         if (removedSingle is not null) removed.Insert(0, removedSingle);
 
@@ -214,7 +229,9 @@ public static class UnityTextureMetaWriter
         else
         {
             block.Add("    sprites:");
-            foreach (var (s, id, sid) in written) block.AddRange(Item(s, id, sid));
+            var originals = Items(lines, spritesAt, spritesEnd);
+            foreach (var (s, id, sid, copy) in written)
+                block.AddRange(copy >= 0 && originals.TryGetValue(old[copy].Name, out var asWas) ? asWas : Item(s, id, sid));
         }
         lines.RemoveRange(spritesAt, spritesEnd - spritesAt);
         lines.InsertRange(spritesAt, block.Select(l => l + cr));
@@ -226,7 +243,7 @@ public static class UnityTextureMetaWriter
         else
         {
             table.Add("    nameFileIdTable:");
-            foreach (var (s, id, _) in written) table.Add($"      {s.Name}: {id.ToString(CultureInfo.InvariantCulture)}");
+            foreach (var (s, id, _, _) in written) table.Add($"      {s.Name}: {id.ToString(CultureInfo.InvariantCulture)}");
         }
         var tableAt = lines.FindIndex(sheetAt, sheetEnd - sheetAt, l => l.StartsWith("    nameFileIdTable:", StringComparison.Ordinal));
         if (tableAt >= 0)
@@ -266,6 +283,39 @@ public static class UnityTextureMetaWriter
         yield return "      indices: ";
         yield return "      edges: []";
         yield return "      weights: []";
+    }
+
+    /// <summary>
+    /// Each sprite's item in a <c>.meta</c>'s sprite list, as text, by name:
+    /// what a grown sheet must carry through unchanged.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> SpriteItems(string text)
+    {
+        var lines = text.Split('\n').ToList();
+        var sheetAt = lines.FindIndex(l => Bare(l) == "  spriteSheet:");
+        if (sheetAt < 0) return new Dictionary<string, string>();
+        var spritesAt = lines.FindIndex(sheetAt, l => Bare(l).TrimEnd() == "    sprites:");
+        if (spritesAt < 0) return new Dictionary<string, string>();
+        return Items(lines, spritesAt, SequenceEnd(lines, spritesAt, 4)).ToDictionary(kv => kv.Key, kv => string.Join('\n', kv.Value), StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Each sprite item in the list as it stands, its lines without their
+    /// endings, by name — what <c>keepUnmoved</c> copies.
+    /// </summary>
+    private static Dictionary<string, List<string>> Items(List<string> lines, int spritesAt, int spritesEnd)
+    {
+        var items = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        List<string>? current = null;
+        for (var i = spritesAt + 1; i < spritesEnd; i++)
+        {
+            var l = Bare(lines[i]);
+            if (l.StartsWith("    - ", StringComparison.Ordinal)) current = [];
+            if (current is null) continue;
+            current.Add(l);
+            if (l.StartsWith("      name: ", StringComparison.Ordinal)) items.TryAdd(l["      name: ".Length..].Trim(), current);
+        }
+        return items;
     }
 
     /// <summary>Replace a scalar key directly under the importer; refuse a meta without it.</summary>

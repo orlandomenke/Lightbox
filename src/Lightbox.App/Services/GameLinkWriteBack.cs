@@ -94,7 +94,8 @@ public sealed record GameWriteBackCell(
     byte[]? Current = null,
     byte[]? Drawn = null,
     double[]? Pivot = null,
-    bool Added = false)
+    bool Added = false,
+    string? DrawingId = null)
 {
     /// <summary>True for a status that stops the whole write.</summary>
     public bool Blocks => Status is GameWriteBackStatus.Stale or GameWriteBackStatus.Conflict or GameWriteBackStatus.Overflow;

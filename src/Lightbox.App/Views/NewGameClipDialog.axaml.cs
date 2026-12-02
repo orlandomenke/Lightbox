@@ -68,9 +68,8 @@ public partial class NewGameClipDialog : Window
             if (problem is null)
             {
                 var grid = UnityGridSheet.For(request.Spec.CellWidth, request.Spec.CellHeight);
-                StatusText.Text = $"Creates {request.Spec.Name}.png, {request.Spec.Name}.anim and their .meta files in {request.Folder}. "
-                    + $"Each write-back adds the new frames as sprites, {grid.Columns} to a row; the sheet grows upward after that, "
-                    + "and no sprite already in it ever moves.";
+                StatusText.Text = $"Creates {request.Spec.Name}.png and {request.Spec.Name}.anim, with their .meta files, in {request.Folder}. "
+                    + $"Write-backs add frames {grid.Columns} to a row and grow the sheet upward; no sprite moves.";
             }
         }
         ProblemNotice.IsVisible = problem is not null;

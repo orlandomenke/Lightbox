@@ -682,6 +682,33 @@ artist sees which files landed, and the next write-back takes up from there.
 The PNG and the `.meta` must both hash the same at the write as at the preview.
 A sprite added in Unity in between stops the write rather than taking its cell.
 
+**What the sensitivity review changed** (it blocked the first build under W4):
+
+- **Old sprites are copied whole.** The writer used to write every kept sprite
+  fresh. Growing would then silently reset a physics shape, a 9-slice border, an
+  outline, a rig or custom data set in Unity. Now `WithSprites(keepUnmoved:
+  true)` copies an unmoved sprite's entry line for line, and the proof checks
+  each old entry is byte-identical
+  (`GrowingKeepsEverythingSetOnAnOldSpriteInUnity`).
+- **The record follows the `.meta` when it lands.** The new sprites are recorded
+  at once as `unkeyed`. If the clip's rename is then refused, the next
+  write-back keys them instead of minting a second set. An unkeyed record is not
+  part of the clip's timing until its keys land.
+- **The grid is bound to the clip's own sheet.** It is refused if:
+  - the record or the clip shows a sprite on another texture;
+  - the guid is missing, or the pivot is outside the cell.
+
+  A hostile document cannot point growth at another sheet.
+- **Unity's own settings are checked.** Growth is refused if:
+  - the sheet is set to be rescaled to a power of two, which would move every
+    rect;
+  - its Max Size, or an overridden platform's, is below the grown size, which
+    would scale the whole sheet down.
+
+  Each refusal says which setting to change.
+- **The drawing for each new sprite comes from the plan**, not from the live
+  document at write time.
+
 ### Not in the MVP
 
 - An agent cannot create a clip. Creating files in the game is a write, and

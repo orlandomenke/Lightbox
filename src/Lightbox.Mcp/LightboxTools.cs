@@ -592,6 +592,9 @@ public static class LightboxTools
         "sheets with no real transparency (colour read off the sheet's corners): the redraw is laid on that " +
         "colour, so its empty parts and soft edges become it. That is what the game shows; tell the artist, " +
         "do not treat it as a fault. staysRgb = an RGB file, written back RGB. " +
+        "new = a clip the artist started with New game clip has no sprite for this drawing yet: writing " +
+        "grows the sheet and adds one under the name given (nothing already in the sheet moves); its " +
+        "picture row has an empty game cell. Tell the artist which frames become new sprites. " +
         "The picture has one " +
         "row per drawn or blocking sprite, blocking rows first, as listed in pictured: the game's cell " +
         "left, the redraw right, the pivot marked, small cells enlarged by whole pixels; up to 11 rows. " +

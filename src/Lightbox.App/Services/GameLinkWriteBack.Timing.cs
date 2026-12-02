@@ -32,7 +32,10 @@ public static partial class GameLinkWriteBack
     {
         var byId = new Dictionary<string, GameSourceFrame>(StringComparer.Ordinal);
         foreach (var f in track.Frames)
-            if (f.Drawing is { } id) byId.TryAdd(id, f);
+            // A grown sheet's drawing can have a blank key's record and, once its
+            // sprite landed unkeyed, a sprite's (Q315): the sprite is what it is now.
+            if (f.Drawing is { } id && (!byId.TryGetValue(id, out var had) || (had.Texture is null && f.Texture is not null)))
+                byId[id] = f;
         var shown = new List<Shown>();
         for (var k = 0; k < frameCount; k++)
         {
@@ -287,6 +290,7 @@ public static partial class GameLinkWriteBack
         {
             var from = byId.GetValueOrDefault(drawing) ?? new GameSourceFrame();
             var copy = from.Clone();
+            copy.Unkeyed = null;   // keyed now
             copy.Start = start;
             copy.Length = length;
             copy.Drawing = drawing;

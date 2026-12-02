@@ -372,7 +372,11 @@ public static partial class GameLinkWriteBack
                 }
                 if (growth is not null && st.Rel == growth.Texture + ".meta")
                 {
-                    addedRecords = RecordsFor(growth, ready.Where(c => c.Added), doc);
+                    // The new sprites exist now: the record knows them at once, as
+                    // unkeyed, so a clip rename refused next is followed by keying
+                    // them, never by minting them a second time.
+                    addedRecords = RecordsFor(growth, ready.Where(c => c.Added));
+                    doc.GameSource.Tracks.First(t => t.DrawingLayerId is not null).Frames.AddRange(addedRecords.Values);
                     continue;
                 }
                 if (growth is not null && string.Equals(st.Rel, growth.Texture, StringComparison.OrdinalIgnoreCase))

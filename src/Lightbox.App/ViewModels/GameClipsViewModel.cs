@@ -315,8 +315,13 @@ public sealed partial class GameClipsViewModel : ObservableObject
         try
         {
             result = await Task.Run(() => GameClipCreate.Create(root, request));
+            // The files are made either way; only the document waits on the project
+            // it was made for, and never lands in another one.
             if (generation != _generation || !ReferenceEquals(project, _host.ProjectDocker.Project))
-                throw new GameWriteBackException($"the project changed while the clip was being made; its files are in the game ({string.Join(", ", result.Created)}), but no document was opened");
+            {
+                Status = $"Made {request.Spec.Name} in {request.Folder}, but the project changed meanwhile, so no document was opened. Its grid lives on that document: make another clip to grow one.";
+                return result;
+            }
             Open(request.Spec.Name, result.Doc);
         }
         finally

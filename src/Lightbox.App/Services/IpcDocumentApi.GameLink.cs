@@ -349,7 +349,7 @@ public sealed partial class IpcDocumentApi
                 Colour = kv.Value.Hex,
                 StaysRgb = kv.Value.AlphaChannel ? (bool?)null : true,
             }).ToList(),
-            Pictured = pictured.Select((c, i) => new { Row = i + 1, c.Name, Status = Status(c.Status), Frames = c.Frames.ToList() }).ToList(),
+            Pictured = pictured.Select((c, i) => new { Row = i + 1, c.Name, Status = Status(c.Status), Frames = c.Frames.ToList(), New = c.Added ? true : (bool?)null }).ToList(),
             PicturedOmitted = candidates.Count > pictured.Count ? candidates.Count - pictured.Count : (int?)null,
             PngBase64 = png,
             Next = string.Join(" ", new[]

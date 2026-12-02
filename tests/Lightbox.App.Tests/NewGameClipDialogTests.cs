@@ -49,7 +49,7 @@ public class NewGameClipDialogTests
         Type(d, "NameBox", "Run");
 
         Assert.True(Find<Button>(d, "CreateButton").IsEnabled, Find<TextBlock>(d, "ProblemText").Text);
-        Assert.Contains("Run.png, Run.anim and their .meta files in Assets/Hero", Find<TextBlock>(d, "StatusText").Text);
+        Assert.Contains("Run.png and Run.anim, with their .meta files, in Assets/Hero", Find<TextBlock>(d, "StatusText").Text);
         Assert.False(Find<Border>(d, "ProblemNotice").IsVisible);
     }
 
@@ -128,7 +128,7 @@ public class NewGameClipDialogTests
             Assert.Equal(("Walk_0", "New sprite"), (row.Name, row.Status));
             Assert.Null(row.Now);
             Assert.NotNull(row.After);
-            Assert.Contains("1 new sprite will be added to Assets/Hero/Walk.png", d.StatusText.Text);
+            Assert.Contains("1 new sprite will be added to Assets/Hero/Walk.png; no sprite", d.StatusText.Text);
             Assert.True(d.WriteButton.IsEnabled);
 
             await d.WriteBack();

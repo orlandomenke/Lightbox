@@ -170,6 +170,13 @@ public sealed class GameSourceFrame
     /// </summary>
     public string? Drawing { get; set; }
 
+    /// <summary>
+    /// A grown sheet's new sprite whose <c>.meta</c> landed but whose clip keys
+    /// did not (Q315): the next write-back keys it instead of minting it again.
+    /// Not part of the clip's timing as written. Null, and absent, otherwise.
+    /// </summary>
+    public bool? Unkeyed { get; set; }
+
     public GameSourceFrame Clone()
     {
         var copy = (GameSourceFrame)MemberwiseClone();

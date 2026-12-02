@@ -363,6 +363,107 @@ public class GameLinkGrowTests : IDisposable
         Assert.Equal(3, Keys(p).Count);
     }
 
+    /// <summary>
+    /// The sensitivity review's block: growing wrote every old sprite fresh,
+    /// so a physics shape, a 9-slice border or a rig set in Unity was reset
+    /// without a word. Every line of an old sprite's entry must come through.
+    /// </summary>
+    [Fact]
+    public void GrowingKeepsEverythingSetOnAnOldSpriteInUnity()
+    {
+        using var p = Game();
+        var doc = Create(p);
+        Ink(doc, 0, 0);
+        WriteBack(p, doc);
+        var metaPath = Path.Combine(p.Root, Sheet + ".meta");
+        var authored = File.ReadAllText(metaPath)
+            .Replace("      border: {x: 0, y: 0, z: 0, w: 0}", "      border: {x: 2, y: 3, z: 2, w: 1}")
+            .Replace("      physicsShape: []\n      tessellationDetail: 0",
+                "      physicsShape:\n      - - {x: -4, y: 0}\n        - {x: 4, y: 0}\n        - {x: 0, y: 9}\n      tessellationDetail: 0")
+            .Replace("      customData: \n", "      customData: hitbox\n");
+        Assert.Contains("physicsShape:\n      - - {x: -4", authored);
+        File.WriteAllText(metaPath, authored);
+        string Walk0(string text) => UnityTextureMetaWriter.SpriteItems(text)["Walk_0"];
+        var before = Walk0(authored);
+
+        Ink(doc, AddDrawing(doc), 1);
+        WriteBack(p, doc);
+
+        Assert.Equal(before, Walk0(File.ReadAllText(metaPath)));
+        Assert.Equal(2, Meta(p).Slices.Count);
+    }
+
+    /// <summary>
+    /// The .meta landed and the clip's rename was refused: the new sprite is in
+    /// the sheet with no key. The next write-back keys it, and mints nothing again.
+    /// </summary>
+    [Fact]
+    public void AWriteStoppedAfterTheMetaLandedKeysItsSpritesNextTimeWithoutMintingThemAgain()
+    {
+        using var p = Game();
+        var doc = Create(p);
+        Ink(doc, 0, 0);
+        var plan = Plan(p, doc);
+
+        GameWriteBackException stopped;
+        using (new FileStream(Path.Combine(p.Root, Clip), FileMode.Open, FileAccess.Read, FileShare.Read))
+            stopped = Assert.Throws<GameWriteBackException>(() => GameLinkWriteBack.Write(doc, plan, Options()));
+        Assert.Equal([Sheet, Sheet + ".meta"], stopped.Replaced);
+        var minted = Meta(p).Slices.Single();
+        Assert.Equal([(0, 1, 0L)], Keys(p));
+
+        var again = Plan(p, doc);
+        Assert.DoesNotContain(again.Cells, c => c.Added);
+        GameLinkWriteBack.Write(doc, again, Options());
+
+        Assert.Equal(minted, Meta(p).Slices.Single());
+        Assert.Equal([(0, 1, minted.InternalId)], Keys(p));
+        Assert.All(doc.GameSource!.Tracks[0].Frames, f => Assert.Null(f.Unkeyed));
+    }
+
+    [Fact]
+    public void AHostileGridRecordIsRefusedBeforeAnythingIsRead()
+    {
+        using var p = Game();
+        var doc = Create(p);
+        Ink(doc, 0, 0);
+        var grid = doc.GameSource!.Grid!;
+
+        grid.Texture = null!;
+        Assert.Contains("link record is damaged", Plan(p, doc).Refused);
+        grid.Texture = Meta(p).Guid;
+        grid.Pivot = [0.5, 2];
+        Assert.Contains("link record is damaged", Plan(p, doc).Refused);
+        grid.Pivot = [0.5, 0];
+
+        // A record that shows another sheet's sprite: its sheet is not one New game clip made.
+        doc.GameSource.Tracks[0].Frames.Add(new GameSourceFrame { Start = 5, Texture = Atlas, Sprite = 201 });
+        Assert.Contains("another sheet", Plan(p, doc).Refused);
+        Assert.False(Plan(p, doc).CanWrite);
+    }
+
+    [Fact]
+    public void ASheetUnityWouldScaleDownOrRescaleIsNotGrown()
+    {
+        using var p = Game();
+        var doc = Create(p, Spec(cellW: 1024, cellH: 8));
+        Ink(doc, 0, 0);
+        Ink(doc, AddDrawing(doc), 1);
+        WriteBack(p, doc);
+        Ink(doc, AddDrawing(doc), 2);   // grows to 2048×16
+        Assert.True(Plan(p, doc).CanWrite, Why(Plan(p, doc)));
+        var metaPath = Path.Combine(p.Root, Sheet + ".meta");
+        var meta = File.ReadAllText(metaPath);
+
+        // The artist lowered Max Size in Unity: growing past it would scale the whole sheet down.
+        File.WriteAllText(metaPath, meta.Replace("    maxTextureSize: 16384\n", "    maxTextureSize: 1024\n"));
+        Assert.Contains("Max Size of 1024", Plan(p, doc).Refused);
+
+        // Rescaled to a power of two, every rect would move.
+        File.WriteAllText(metaPath, meta.Replace("  nPOTScale: 0\n", "  nPOTScale: 1\n"));
+        Assert.Contains("power of two", Plan(p, doc).Refused);
+    }
+
     [Fact]
     public void AnOrdinaryClipStillReportsANewDrawingAsNotWritten()
     {

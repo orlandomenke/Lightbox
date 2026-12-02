@@ -65,9 +65,31 @@ public static partial class GameLinkWriteBack
         (string?, GameTimingChange, GameClipEdit?, GameSheetGrowth?, List<GameWriteBackCell>) Refuse(string why) =>
             (why, none.Item1, null, null, []);
 
+        // The record is the document's, so a hostile one is refused before anything is read.
+        // (Read through a nullable: a document's JSON can put null where the model has a default.)
+        var pivot = (double[]?)grid.Pivot;
+        var gridTexture = (string?)grid.Texture;
         if (grid.CellWidth != doc.Scene.Width || grid.CellHeight != doc.Scene.Height || grid.Columns < 1
-            || grid.Columns > UnityGridSheet.RowWidth || grid.Pivot is not { Length: 2 } pivot || !pivot.All(double.IsFinite))
+            || grid.Columns > UnityGridSheet.RowWidth || pivot is not { Length: 2 }
+            || !pivot.All(p => double.IsFinite(p) && p is >= 0 and <= 1)
+            || gridTexture is null || !System.Text.RegularExpressions.Regex.IsMatch(gridTexture, "^[0-9a-fA-F]{32}$")
+            || string.IsNullOrEmpty((string?)grid.TexturePath))
             return Refuse("the document's grid does not match its canvas; its link record is damaged");
+        // Only the clip's own sheet grows (Q318): every sprite the record and the
+        // clip show is on it, so a record naming another sheet's guid grows nothing.
+        if (source.Tracks.SelectMany(t => t.Frames).Any(f => f.Texture is not null && !string.Equals(f.Texture, grid.Texture, StringComparison.OrdinalIgnoreCase)))
+            return Refuse("the clip shows sprites from another sheet too, so its sheet is not one New game clip made; nothing grows");
+        try
+        {
+            var (_, clipText) = ReadClip(index, source.Clip);
+            var keys = UnityAnimReader.Read(clipText, source.Clip).Tracks.SelectMany(t => t.Keys);
+            if (keys.Any(k => k.Sprite is { } r && !string.Equals(r.Guid, grid.Texture, StringComparison.OrdinalIgnoreCase)))
+                return Refuse("the clip in the game shows sprites from another sheet, so its sheet is not one New game clip made; nothing grows");
+        }
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or GameWriteBackException)
+        {
+            return Refuse($"the clip cannot be read: {e.Message}");
+        }
         UnityGridSheet layout;
         try
         {
@@ -79,7 +101,7 @@ public static partial class GameLinkWriteBack
         }
 
         // ---- the sheet as the game holds it now ---------------------------------------
-        var guid = grid.Texture.ToLowerInvariant();
+        var guid = gridTexture.ToLowerInvariant();
         if (index.AssetPath(guid) is not { } texture)
             return Refuse($"the clip's sheet ({grid.TexturePath}) is no longer in the game");
         string pngHash, metaHash, metaText;
@@ -135,6 +157,7 @@ public static partial class GameLinkWriteBack
         var assetName = Path.GetFileNameWithoutExtension(texture);
         var ids = new Dictionary<string, (long Id, string Name)>(StringComparer.Ordinal);
         string? newMeta = null;
+        if (fresh.Count > 0 && ImporterProblem(metaText, texture, growth) is { } settings) return Refuse(settings);
         if (fresh.Count > 0)
         {
             var rects = meta.Slices.Select(s => new UnitySpriteRect(s.Name, s.UnityX, s.UnityY, s.Width, s.Height, s.PivotX, s.PivotY)).ToList();
@@ -142,10 +165,12 @@ public static partial class GameLinkWriteBack
                 layout.CellWidth, layout.CellHeight, pivot[0], pivot[1])));
             try
             {
-                var written = UnityTextureMetaWriter.WithSprites(metaText, texture + ".meta", assetName, rects);
-                if (written.Kept.Count != meta.Slices.Count || written.Removed.Count > 0 || written.Added.Count != fresh.Count)
-                    return Refuse($"growing {texture} would change a sprite it has ({string.Join(", ", written.Removed.DefaultIfEmpty("its identity"))}); nothing is written");
-                var back = ProveGrownMeta(written.Text, texture, growth, meta.Slices, rects.Skip(meta.Slices.Count).ToList(), written);
+                // Every sprite it has is copied whole: borders, outlines, physics
+                // shapes and rigs set in Unity are never reset by growing.
+                var written = UnityTextureMetaWriter.WithSprites(metaText, texture + ".meta", assetName, rects, keepUnmoved: true);
+                if (written.Kept.Count != meta.Slices.Count || written.Removed.Count > 0 || written.Added.Count != fresh.Count || written.Loses.Count > 0)
+                    return Refuse($"growing {texture} would change a sprite it has ({string.Join(", ", written.Removed.Concat(written.Loses).DefaultIfEmpty("its identity"))}); nothing is written");
+                var back = ProveGrownMeta(written.Text, metaText, texture, growth, meta.Slices, rects.Skip(meta.Slices.Count).ToList(), written);
                 for (var k = 0; k < fresh.Count; k++) ids[fresh[k].Drawing.Id] = back[k];
                 newMeta = written.Text;
             }
@@ -163,7 +188,7 @@ public static partial class GameLinkWriteBack
             var (id, name) = ids[fresh[k].Drawing.Id];
             added.Add(new GameWriteBackCell(name, id, texture, SKRectI.Create(x, top, layout.CellWidth, layout.CellHeight),
                 fresh[k].Starts, GameWriteBackStatus.Ready, "a new sprite: the sheet has no cell for this drawing yet", [],
-                fresh[k].Pixels, default, Drawn: fresh[k].Pixels, Pivot: [pivot[0], pivot[1]], Added: true));
+                fresh[k].Pixels, default, Drawn: fresh[k].Pixels, Pivot: [pivot[0], pivot[1]], Added: true, DrawingId: fresh[k].Drawing.Id));
         }
         if (growth.AddedTop > 0 || growth.Width > growth.OldWidth)
             notes.Add($"{texture} grows from {growth.OldWidth}×{growth.OldHeight} to {growth.Width}×{growth.Height}; no existing sprite moves");
@@ -175,7 +200,8 @@ public static partial class GameLinkWriteBack
         foreach (var (id, name) in ids.Values) names.TryAdd(new UnitySpriteRef(guid, id), name);
         string Name(UnitySpriteRef? r) => r is not { } s ? "a blank key" : names.GetValueOrDefault(s) ?? $"sprite {s.FileId}";
 
-        var baseline = drawn.Frames.OrderBy(f => f.Start).Select(f => new UnityExposure(f.Start, f.Length, RefOf(f))).ToList();
+        // A sprite whose .meta landed and whose keys did not is in the sheet, not in the clip's timing.
+        var baseline = drawn.Frames.Where(f => f.Unkeyed != true).OrderBy(f => f.Start).Select(f => new UnityExposure(f.Start, f.Length, RefOf(f))).ToList();
         var ours = shown.Select(s => new UnityExposure(s.Start, s.Length,
             ids.TryGetValue(s.Drawing.Id, out var n) ? new UnitySpriteRef(guid, n.Id)
             : s.Record is { Texture: not null } rec ? RefOf(rec) : null)).ToList();
@@ -195,9 +221,15 @@ public static partial class GameLinkWriteBack
     /// grown size: every old sprite exactly as it was, every new one at its
     /// cell. Returns the new sprites' ids and names, in order.
     /// </summary>
-    private static List<(long Id, string Name)> ProveGrownMeta(string text, string texture, UnityGridGrowth growth,
+    private static List<(long Id, string Name)> ProveGrownMeta(string text, string oldText, string texture, UnityGridGrowth growth,
         IReadOnlyList<UnitySpriteSlice> old, IReadOnlyList<UnitySpriteRect> fresh, UnityMetaSpriteWrite written)
     {
+        // Every old sprite's entry, every line of it, exactly as it was.
+        var before = UnityTextureMetaWriter.SpriteItems(oldText);
+        var after = UnityTextureMetaWriter.SpriteItems(text);
+        foreach (var o in old)
+            if (!before.TryGetValue(o.Name, out var was) || !after.TryGetValue(o.Name, out var now) || was != now)
+                throw new FormatException($"the grown {texture}.meta would not carry {o.Name} through unchanged");
         var back = UnityTextureMetaReader.Read(text, texture + ".meta", Path.GetFileNameWithoutExtension(texture), growth.Width, growth.Height);
         if (back.Problems.Count > 0 || back.Slices.Count != old.Count + fresh.Count)
             throw new FormatException($"the grown {texture}.meta would not read back as {old.Count + fresh.Count} sprites");
@@ -219,6 +251,32 @@ public static partial class GameLinkWriteBack
             result.Add((b.InternalId, b.Name));
         }
         return result;
+    }
+
+    /// <summary>
+    /// Why Unity would not import the grown sheet as grown, or null: a power-of-two
+    /// rescale moves every rect, and a maximum size below the grown sheet
+    /// downscales the whole of it. Both are settings an artist can change in Unity.
+    /// </summary>
+    private static string? ImporterProblem(string metaText, string texture, UnityGridGrowth growth)
+    {
+        var importer = UnityYaml.Parse(metaText, texture + ".meta").FirstOrDefault()?.Root["TextureImporter"];
+        if (importer is null) return $"{texture}.meta is not a texture's";
+        if (importer["nPOTScale"] is { } npot && npot.TryLong(out var n) && n != 0)
+            return $"{texture} is set to be rescaled to a power of two in Unity, which would move every sprite as it grows; set Non-Power of 2 to None";
+        var side = Math.Max(growth.Width, growth.Height);
+        long Max(UnityYamlNode? node) => node is not null && node.TryLong(out var v) ? v : long.MaxValue;
+        var limits = new List<(string Where, long Max)>();
+        foreach (var p in importer["platformSettings"]?.Items ?? [])
+        {
+            var target = p["buildTarget"]?.Text ?? "";
+            var overridden = p["overridden"] is { } o && o.TryLong(out var ov) && ov != 0;
+            if (target == "DefaultTexturePlatform" || overridden) limits.Add((target == "DefaultTexturePlatform" ? "Max Size" : $"{target}'s Max Size", Max(p["maxTextureSize"])));
+        }
+        if (limits.Count == 0) limits.Add(("Max Size", Max(importer["maxTextureSize"])));
+        var low = limits.FirstOrDefault(l => l.Max < side);
+        return low.Where is null ? null
+            : $"{texture} would grow to {growth.Width}×{growth.Height}, past its {low.Where} of {low.Max} in Unity, which would scale the whole sheet down; raise it to at least {side}";
     }
 
     /// <summary>The sheet and its <c>.meta</c> must be the bytes the preview read: anything else could have taken a cell.</summary>
@@ -370,13 +428,16 @@ public static partial class GameLinkWriteBack
     }
 
     /// <summary>The records the new sprites get once the <c>.meta</c> lands, by the drawing each was made for.</summary>
-    private static Dictionary<string, GameSourceFrame> RecordsFor(GameSheetGrowth g, IEnumerable<GameWriteBackCell> added, Doc doc)
+    /// <remarks>
+    /// The drawing is the one the plan cut, carried on the cell: the document is
+    /// live while the write runs, and looking it up again could find another.
+    /// </remarks>
+    private static Dictionary<string, GameSourceFrame> RecordsFor(GameSheetGrowth g, IEnumerable<GameWriteBackCell> added)
     {
-        var layer = doc.Scene.Layers.First(l => l.Id == doc.GameSource!.Tracks.First(t => t.DrawingLayerId is not null).DrawingLayerId);
         var byDrawing = new Dictionary<string, GameSourceFrame>(StringComparer.Ordinal);
         foreach (var c in added)
         {
-            var drawing = layer.Cels[c.Frames[0]].Frame!.Id;
+            if (c.DrawingId is not { } drawing) continue;
             byDrawing[drawing] = new GameSourceFrame
             {
                 Start = c.Frames[0],
@@ -389,6 +450,8 @@ public static partial class GameLinkWriteBack
                 CanvasOffset = [0, 0],
                 SourceHash = HashPixels(c.Pixels!, c.Cell.Width * 4),
                 Drawing = drawing,
+                Length = 1,
+                Unkeyed = true,
             };
         }
         return byDrawing;
