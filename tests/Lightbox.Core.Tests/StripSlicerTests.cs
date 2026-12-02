@@ -324,4 +324,32 @@ public class StripSlicerTests
 
         Assert.Equal([false, false, true, false], StripSlicer.Occupancy(rgba, 4, 1));
     }
+
+    // ---- B510: the noise floor applies when nobody names one ----------------------
+
+    [Fact]
+    public void OptionsNobodyFilledInStillCarryTheDocumentedFloor()
+    {
+        // A record struct's `default` and its `new()` both skip the primary
+        // constructor, so a parameter default of 8 was never seen by the
+        // reference import, which passed `default` — every option was zero.
+        Assert.Equal(8, default(SliceOptions).Alpha);
+        Assert.Equal(10, default(SliceOptions).Tolerance);
+        Assert.Equal(8, new SliceOptions().Alpha);
+        Assert.Equal(new SliceOptions(Columns: 0), default(SliceOptions));
+        Assert.Equal(3, new SliceOptions(Alpha: 3).Alpha);
+        Assert.Equal(0, new SliceOptions(Tolerance: 0).Tolerance);
+    }
+
+    [Fact]
+    public void AFaintColouredHaloIsNotContent()
+    {
+        // NearlyTransparentNoiseIsNotContent passed with a floor of zero by
+        // luck: its noise is black, and the black corners read as an opaque
+        // background. A real sheet's halo is the colour of the figure it
+        // rings — an orange fighter's is orange, at alpha 2 and 3.
+        byte[] rgba = [255, 170, 0, 3, 0, 0, 0, 0, 90, 90, 90, 255, 0, 0, 0, 0];
+
+        Assert.Equal([false, false, true, false], StripSlicer.Occupancy(rgba, 4, 1));
+    }
 }

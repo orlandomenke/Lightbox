@@ -20,11 +20,48 @@ namespace Lightbox.Core.Timeline;
 /// How far a pixel may sit from the sheet's background colour and still count
 /// as background, per channel. Only used for sheets with no alpha.
 /// </param>
-public readonly record struct SliceOptions(
-    int Columns = 0,
-    int Rows = 0,
-    byte Alpha = 8,
-    int Tolerance = 10);
+/// <remarks>
+/// The floors are stored as their distance from the documented defaults, not
+/// as themselves (B510). A record struct's <c>default</c> and its <c>new()</c>
+/// both skip the constructor, so with plain fields "no options" meant a noise
+/// floor of zero — and the reference import passed exactly that, turning a
+/// sheet's invisible halo into content that joined rows and lost them.
+/// </remarks>
+public readonly record struct SliceOptions
+{
+    public const byte DefaultAlpha = 8;
+    public const int DefaultTolerance = 10;
+
+    private readonly int alphaOffset;
+    private readonly int toleranceOffset;
+
+    public SliceOptions(int Columns = 0, int Rows = 0, byte Alpha = DefaultAlpha, int Tolerance = DefaultTolerance)
+    {
+        this.Columns = Columns;
+        this.Rows = Rows;
+        alphaOffset = Alpha - DefaultAlpha;
+        toleranceOffset = Tolerance - DefaultTolerance;
+    }
+
+    public int Columns { get; init; }
+
+    public int Rows { get; init; }
+
+    public byte Alpha
+    {
+        get => (byte)(alphaOffset + DefaultAlpha);
+        init => alphaOffset = value - DefaultAlpha;
+    }
+
+    public int Tolerance
+    {
+        get => toleranceOffset + DefaultTolerance;
+        init => toleranceOffset = value - DefaultTolerance;
+    }
+
+    public void Deconstruct(out int Columns, out int Rows, out byte Alpha, out int Tolerance) =>
+        (Columns, Rows, Alpha, Tolerance) = (this.Columns, this.Rows, this.Alpha, this.Tolerance);
+}
 
 /// <summary>
 /// Finding the frames in a reference sheet.
