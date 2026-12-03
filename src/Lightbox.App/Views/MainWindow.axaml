@@ -1577,7 +1577,7 @@
     <!-- Open documents: click to switch, ✕ to close, • marks unsaved changes -->
     <controls:ScaledChrome DockPanel.Dock="Top"><Border Background="{DynamicResource BackgroundSecondaryBrush}" Padding="4,2,4,0">
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel Orientation="Horizontal">
-        <ItemsControl ItemsSource="{Binding Tabs}" IsEnabled="{Binding !IsCovered}">
+        <ItemsControl ItemsSource="{Binding Tabs}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
               <StackPanel Orientation="Horizontal" Spacing="0" />
@@ -2090,7 +2090,7 @@
         </StackPanel></controls:ScaledChrome>
       </Border>
 
-      <views:OpeningCover x:Name="OpeningDocument" Grid.Row="0" Grid.RowSpan="5" IsVisible="{Binding IsCovered}" />
+      <views:OpeningCover x:Name="OpeningDocument" Grid.Row="0" Grid.RowSpan="5" IsVisible="{Binding IsCovered}" Opacity="{Binding CoverOpacity}" />
       <!-- Where panels wait when they are not in a strip: closed, or in flight
            during a drag. Never shown. -->
       <Panel x:Name="PanelPool" IsVisible="False">

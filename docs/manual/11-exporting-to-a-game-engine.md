@@ -249,8 +249,9 @@ that would export is what goes back.
 
 **Saving writes it back.** On a clip document, **File ▸ Save** (Ctrl+S) and
 **Save as…** save the document and then write your drawings and timing into
-the game straight away, when nothing needs a decision. The canvas is covered
-for the moment it takes. The status line says what was written, what was
+the game straight away, when nothing needs a decision. While it does, the
+window takes no input, and a write that takes more than a moment covers the
+canvas with *Writing back to …*. The status line says what was written, what was
 not, any note the window would have shown, and where the originals were
 copied. Saving again with nothing new writes nothing. Your document is
 always saved, whatever happens to the game:

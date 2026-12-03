@@ -642,7 +642,7 @@ public partial class MainViewModel
     {
         var opening = new OpeningDocument(TitleFromPath(path), path);
         OpeningDocuments.Add(opening);
-        OnPropertyChanged(nameof(IsOpeningDocument)); OnPropertyChanged(nameof(IsCovered)); OnPropertyChanged(nameof(CoverText));
+        OnPropertyChanged(nameof(IsOpeningDocument)); OnPropertyChanged(nameof(IsCovered)); OnPropertyChanged(nameof(CoverText)); OnPropertyChanged(nameof(CoverOpacity));
         OnPropertyChanged(nameof(OpeningTitle));
         Doc doc;
         try
@@ -659,7 +659,7 @@ public partial class MainViewModel
         finally
         {
             OpeningDocuments.Remove(opening);
-            OnPropertyChanged(nameof(IsOpeningDocument)); OnPropertyChanged(nameof(IsCovered)); OnPropertyChanged(nameof(CoverText));
+            OnPropertyChanged(nameof(IsOpeningDocument)); OnPropertyChanged(nameof(IsCovered)); OnPropertyChanged(nameof(CoverText)); OnPropertyChanged(nameof(CoverOpacity));
             OnPropertyChanged(nameof(OpeningTitle));
         }
         OpenDocumentTab(doc, path);
@@ -682,7 +682,7 @@ public partial class MainViewModel
     {
         var opening = new OpeningDocument(title, path);
         OpeningDocuments.Add(opening);
-        OnPropertyChanged(nameof(IsOpeningDocument)); OnPropertyChanged(nameof(IsCovered)); OnPropertyChanged(nameof(CoverText));
+        OnPropertyChanged(nameof(IsOpeningDocument)); OnPropertyChanged(nameof(IsCovered)); OnPropertyChanged(nameof(CoverText)); OnPropertyChanged(nameof(CoverOpacity));
         OnPropertyChanged(nameof(OpeningTitle));
         try
         {
@@ -691,7 +691,7 @@ public partial class MainViewModel
         finally
         {
             OpeningDocuments.Remove(opening);
-            OnPropertyChanged(nameof(IsOpeningDocument)); OnPropertyChanged(nameof(IsCovered)); OnPropertyChanged(nameof(CoverText));
+            OnPropertyChanged(nameof(IsOpeningDocument)); OnPropertyChanged(nameof(IsCovered)); OnPropertyChanged(nameof(CoverText)); OnPropertyChanged(nameof(CoverOpacity));
             OnPropertyChanged(nameof(OpeningTitle));
         }
     }

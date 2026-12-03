@@ -78,18 +78,18 @@ public sealed record GameSaveWriteBack(GameSaveOutcome Outcome, string? Said, Ga
             // Inside the try: the clip path comes from the document, and a
             // crafted one makes path handling throw.
             if (GameLinkWriteBack.FolderProblem(root, doc) is { } problem)
-                return new(GameSaveOutcome.NotWritten, $"{clip} was not written back: {problem}");
+                return new(GameSaveOutcome.NotWritten, $"{clip} was not written back: {problem.TrimEnd('.')}.");
             plan = GameLinkWriteBack.Plan(doc, UnityProjectScanner.Scan(root), options);
         }
         catch (Exception e) when (Unreadable(e))
         {
-            return new(GameSaveOutcome.NotWritten, $"{clip} was not written back: the game project could not be read: {e.Message}");
+            return new(GameSaveOutcome.NotWritten, $"{clip} was not written back: the game project could not be read: {e.Message.TrimEnd('.')}.");
         }
 
         if (CannotWrite(plan) is { } stuck)
-            return new(GameSaveOutcome.NotWritten, $"{clip} was not written back: {stuck}");
+            return new(GameSaveOutcome.NotWritten, $"{clip} was not written back: {stuck.TrimEnd('.')}.");
         if (NeedsADecision(plan) is { } why)
-            return new(GameSaveOutcome.NeedsTheArtist, $"{clip} was not written back yet: {why}");
+            return new(GameSaveOutcome.NeedsTheArtist, $"{clip} was not written back yet: {why.TrimEnd('.')}.");
         // Unchanged is untouched: a cell the game already holds exactly is Ready
         // again after every write, and rewriting it on each save would reimport
         // the atlas and leave a backup copy behind every time.
@@ -107,7 +107,7 @@ public sealed record GameSaveWriteBack(GameSaveOutcome Outcome, string? Said, Ga
         }
         catch (Exception e) when (Unreadable(e))
         {
-            return new(GameSaveOutcome.Failed, $"{clip} was not written back: {e.Message}");
+            return new(GameSaveOutcome.Failed, $"{clip} was not written back: {e.Message.TrimEnd('.')}.");
         }
     }
 

@@ -47,6 +47,31 @@ public partial class MainViewModel
     public string CoverText => IsWritingToGame ? $"Writing back to {WritingToGameClip}…" : $"Opening {OpeningTitle}…";
 
     /// <summary>
+    /// How long a Save's write keeps its cover see-through before showing it
+    /// (Q320, owner's choice): input is held off from the first instant, but a
+    /// write that finishes sooner does not flash the canvas on every Ctrl+S.
+    /// </summary>
+    internal static TimeSpan WriteCoverDelay = TimeSpan.FromMilliseconds(200);
+
+    private bool _writeCoverShown;
+    private int _writeCoverGeneration;
+
+    /// <summary>
+    /// The cover's opacity. It is always hit-testable while <see cref="IsCovered"/>,
+    /// so it takes clicks even while see-through; a document opening shows it at
+    /// once, as before.
+    /// </summary>
+    public double CoverOpacity => IsOpeningDocument || _writeCoverShown ? 1.0 : 0.0;
+
+    private async Task ShowWriteCoverLaterAsync(int generation)
+    {
+        await Task.Delay(WriteCoverDelay);
+        if (generation != _writeCoverGeneration || !IsWritingToGame) return;
+        _writeCoverShown = true;
+        OnPropertyChanged(nameof(CoverOpacity));
+    }
+
+    /// <summary>
     /// The game half of the artist's Save (Q320): writes the active document
     /// back into its game when nothing needs a decision. Called after the
     /// document is saved; the caller saves again when the record moved. Only
@@ -57,7 +82,7 @@ public partial class MainViewModel
     /// The plan renders the live document on a worker and the scan can take
     /// seconds on a real game, so the window is covered while it runs, as it is
     /// while a document opens: the artist cannot draw, switch or close a tab
-    /// (the tab strip binds <see cref="IsCovered"/>) or close the window
+    /// (the cover spans the tab strip too) or close the window
     /// (<c>OnWindowClosing</c> cancels), an agent's IPC request is refused, and a
     /// second Save is refused rather than racing the first. An AI reply already
     /// in flight is the one writer not held off, as under Q229's cover.
@@ -94,6 +119,10 @@ public partial class MainViewModel
     private void SetWritingToGame(string? clip)
     {
         WritingToGameClip = clip;
+        _writeCoverShown = false;
+        var generation = ++_writeCoverGeneration;
+        if (clip is not null) _ = ShowWriteCoverLaterAsync(generation);
+        OnPropertyChanged(nameof(CoverOpacity));
         OnPropertyChanged(nameof(WritingToGameClip));
         OnPropertyChanged(nameof(IsWritingToGame));
         OnPropertyChanged(nameof(IsCovered));

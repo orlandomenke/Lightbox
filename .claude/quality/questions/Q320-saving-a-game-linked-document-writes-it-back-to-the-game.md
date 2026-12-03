@@ -32,6 +32,14 @@ answered with the recommendation:**
 | A write that changes the game in a way nobody drew: an event left past the clip's new end, keys rounded onto the frame grid, a background colour laid under the redraw | **Events ask, the rest is said.** An event past the end opens the window, for the reason a shared sprite does: gameplay would change unseen. Rounded keys and the background colour are written and named in the status line. | *All ask*: an opaque sheet would open the window on every save. *All said*: a stranded event would be one line of status text. |
 | A refusal the window cannot fix: no linked game, a sprite or the timing changed in Unity, a whole-plan refusal | **Status line only.** The document saves, and the status line says why the game was not written and what fixes it. The window still opens for what it can resolve: ink past a cell, a shared sprite, a checkerboard sheet, a stranded event. | *Window every time*: a stale clip costs a dialog on every Ctrl+S. |
 
+**And one from the UI review, asked the same day:** the window is covered
+while Save writes the game. Should that cover wait before appearing?
+**Chosen: about 200 ms (the recommendation).** Input is held off from the first
+instant, but the cover shows only if the write is still running, so a quick
+save does not flash the canvas on every Ctrl+S. The *Opening…* cover still
+shows at once. *Show at once* would have matched it, at the cost of a flash
+on every game save.
+
 Two details settled while building it, not asked, and open to overruling:
 
 - **NotWritten timing is said, not asked.** A drawing the clip has no sprite

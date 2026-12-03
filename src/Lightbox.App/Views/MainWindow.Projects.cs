@@ -63,7 +63,8 @@ public partial class MainWindow
         {
             // The document is on disk already; a game file nobody foresaw is said,
             // never a crash out of an async void handler that loses other tabs.
-            _vm.AiStatus = $"Saved, but not written back to the game: {e.Message}";
+            var clip = Path.GetFileNameWithoutExtension(_vm.Doc.GameSource?.Clip ?? "The clip");
+            _vm.AiStatus = $"{clip} was not written back: {e.Message.TrimEnd('.')}.";
             return;
         }
         var stillHere = _vm.ActiveTab == tab;

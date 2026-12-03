@@ -359,6 +359,7 @@ public class GameSaveWriteBackTests : IDisposable
         var first = vm.WriteBackForSaveAsync(Options());
         Assert.True(vm.IsCovered);   // no stroke, tab switch or close while the plan reads the document
         Assert.Contains("Run", vm.CoverText);
+        Assert.Equal(0.0, vm.CoverOpacity);   // held off, but not shown yet: a quick write does not flash
         var second = await vm.WriteBackForSaveAsync(Options());
         Assert.True(vm.IsCovered);   // the refusal returned at once; the first is still writing
         var agent = await new IpcDocumentApi(vm).HandleAsync(Req("preview_write_back"));
@@ -369,6 +370,27 @@ public class GameSaveWriteBackTests : IDisposable
         Assert.Equal(GameSaveOutcome.Written, outcome.Outcome);
         Assert.False(vm.IsCovered);
         Assert.Single(Directory.GetDirectories(_backups));
+    }
+
+    [AvaloniaFact]
+    public async Task AWriteStillRunningAfterTheDelayShowsTheCoverAndItGoesWhenDone()
+    {
+        using var p = Hero();
+        var vm = await LinkedWithClip(p);
+        Fill(vm.Doc, 0, OnCanvas(vm.Doc, 201), Ink);
+        var delay = MainViewModel.WriteCoverDelay;
+        MainViewModel.WriteCoverDelay = TimeSpan.Zero;   // every write outlasts it
+        try
+        {
+            var write = vm.WriteBackForSaveAsync(Options());
+            Assert.True(vm.IsCovered);
+            await Task.Yield();
+            Assert.Equal(1.0, vm.CoverOpacity);
+            await write;
+            Assert.False(vm.IsCovered);
+            Assert.Equal(0.0, vm.CoverOpacity);
+        }
+        finally { MainViewModel.WriteCoverDelay = delay; }
     }
 
     [AvaloniaFact]
