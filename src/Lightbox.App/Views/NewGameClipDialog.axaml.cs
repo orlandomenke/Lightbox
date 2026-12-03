@@ -18,6 +18,12 @@ public partial class NewGameClipDialog : Window
     private bool _creating;
     private bool _ready;   // the fields' own initial values raise their change events before every field exists
 
+    /// <summary>
+    /// Told once the clip's files are made, so the open Unity Editor shows the
+    /// clip at once (Q321). The dialog closes without waiting, and says nothing.
+    /// </summary>
+    public IUnityEditorLink? EditorLink { get; init; } = GameWriteBackDialog.DefaultEditorLink;
+
     /// <summary>What was made, once Create succeeded; null until then.</summary>
     public NewGameClipResult? Created { get; private set; }
 
@@ -88,6 +94,9 @@ public partial class NewGameClipDialog : Window
         try
         {
             Created = await _create(Request());
+            // Not awaited: there is no result line to add to, and the artist's
+            // new document must not wait on Unity. AfterWrite never throws.
+            if (_root is not null) _ = EditorLink.AfterWrite(_root);
             Close();
         }
         catch (GameWriteBackException e)

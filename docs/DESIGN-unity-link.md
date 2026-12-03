@@ -227,7 +227,8 @@ The owner's condition (Q300): on a shared sheet, each frame must overwrite
    `.anim`'s sprite keys are, since Q311, when the timing changed; see *Writing
    timing back*): sprite
    names, ids, rects and pivots stay, which is why the clip, controller and
-   prefabs need nothing. Unity reimports the texture on focus.
+   prefabs need nothing. A Unity Editor open on the game refreshes at once
+   (*Refreshing the open Editor*, Q321); otherwise Unity reimports on focus.
 7. **Re-hash** and update `sourceHash`, so the next write-back is checked against
    what we wrote.
 
@@ -451,7 +452,8 @@ from empty the next step, so the `.anim` writer is a reusable piece
 write files and data; the engine's own API builds its asset*, because a text
 format is not the same as a known one. This step breaks that rule on purpose.
 Q311 chose rewriting the `.anim`'s keys, and there is no engine API to call:
-the link is file-level, with no live connection to Unity (Q310). What
+the link writes files, and its one live call into Unity is a fixed menu
+item, *Assets ▸ Refresh* (Q321), not an API that builds assets. What
 keeps it honest is how little it claims to know. It never serializes a clip,
 it only replaces three spans whose shape it checks before touching them, and
 it refuses any other shape. The local Unity E2E then has real Unity reimport
@@ -731,10 +733,59 @@ A sprite added in Unity in between stops the write rather than taking its cell.
   written only into a sheet made by *New game clip* (Q318, above). In any other
   clip a frame added in Lightbox is still reported as *not written — the clip
   has no sprite for it*.
-- **A live connection to the Unity Editor.** File-level only. Unity notices the
-  changed PNG itself.
+- **A live preview while drawing.** Unity sees a clip only after a write-back
+  (Q321). Showing it sooner would mean writing temporary assets into the game
+  on every stroke, which skips the preview, the checks and the backup.
+- **Sending the Editor anything but its own *Assets ▸ Refresh*.** No C#
+  (`eval`, `run_script`), no selecting the clip, no Play Mode (Q321).
 - **Other engines.** The record has `engine` so Godot can follow; nothing else
   is designed here.
+
+## Refreshing the open Editor (Q321)
+
+Q310 first chose no connection, because Unity reimports a changed PNG when its
+window regains focus. The owner reversed that the same day (Q321). Now, after
+anything Lightbox writes into the game, the Unity Editor open on that game
+reimports at once.
+
+- **When.** After every write that changed files: *Write back to game* (whole
+  or in part), *Make transparent* (Q314), *Write slicing* (Q309) and *New game
+  clip* (Q315, which closes without waiting for Unity). Nothing written means
+  nothing is asked. If save and write-back become one command,
+  the refresh follows the write, not the command.
+- **How.** `UnityCliEditorLink` uses Unity's own CLI (`unity` 1.1+) and makes
+  two fixed calls. First, `unity status --project-path <game> --format json`
+  finds a **ready** Editor whose project is exactly the linked folder. Then
+  `unity command menu "Assets/Refresh" --port <its port>` runs Unity's own
+  *Assets ▸ Refresh* in it. The CLI reaches the Editor through Unity's Pipeline
+  package (`com.unity.pipeline`) in the game project. Lightbox never installs
+  that package.
+- **Absent by default.** Each of these gives `NoEditor`, which shows nothing
+  and is not an error:
+  - no CLI on PATH or in `%LOCALAPPDATA%\Unity\bin`;
+  - no Editor, an Editor on another project, or one still compiling;
+  - no Pipeline package;
+  - a CLI that hangs (15 s) or answers something it cannot read.
+
+  There is no setting, and nothing goes in the project file.
+- **Said when it matters.** A refresh adds *The open Unity Editor has picked it
+  up.* to the result line. An Editor that refuses or times out (90 s) gets one
+  sentence beside the write, never in place of it. The write already stands,
+  and Unity still catches up on focus.
+- **Auto Refresh off makes no difference.** *Assets ▸ Refresh* also compiles any
+  scripts waiting in the project, even for an artist who turned Unity's Auto
+  Refresh off, and in Play Mode that can stop play. The owner chose to refresh
+  anyway (Q321), because the CLI reports neither the preference nor Play Mode.
+- **The menu command's name.** The Pipeline package renamed it: it is
+  `editor invoke_menu` from 1.0 and `menu` in 0.6. The link tries the new name
+  and falls back to the old one only on "no such command" (exit 13).
+- **The trust line.** Only two things vary: the linked folder and a port
+  number read back from the CLI. The folder must be a full path, so it can
+  never read as a CLI option. Both travel as separate process arguments, never
+  through a shell, and no code is ever sent to the Editor. `IUnityCli` is the
+  seam, so the suite never needs Unity (`UnityEditorLinkTests`). The local E2E
+  proves the real path: its write-back refreshes the fixture Editor, and the
+  test no longer refreshes on its own before it reads what Unity imported.
 
 ## Surfaces (the registration checklist)
 
@@ -879,7 +930,8 @@ same GUID.
 
 **What it does not prove.** The window and its menu (the dialog is driven, not
 clicked); the stdio MCP server process (the tool methods are called in-process);
-a GUI Editor noticing the change on focus (the test asks for the refresh);
+a GUI Editor noticing the change on focus (since Q321, the write-back's own
+live refresh is what makes Unity import it);
 sheets Unity packs differently (one grid-sliced sheet only); the blocking paths
 (stale, overflow, a sprite shared with a second clip). It also reads where
 `Hero_2`'s cell sits on the canvas from the document's `gameSource`. No tool

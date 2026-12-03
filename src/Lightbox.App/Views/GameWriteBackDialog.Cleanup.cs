@@ -83,6 +83,9 @@ public partial class GameWriteBackDialog
             _lastWrite = $"Made {result.Texture} transparent: {result.Keyed:N0} pixels of checkerboard."
                 + (result.Backup is null ? "" : $" The original is copied to {Path.GetDirectoryName(result.Backup)}.");
             _written?.Invoke();
+            StatusText.Text = _lastWrite;   // said first; it never waits on Unity
+            if (_previewedRoot is { Length: > 0 } root && (await EditorLink.AfterWrite(root)).Said is { } unity)
+                _lastWrite += " " + unity;
         }
         catch (GameWriteBackException e)
         {

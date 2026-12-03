@@ -138,9 +138,9 @@ public class GameSheetSliceTests : BrushStateIsolated
 
     // ---- the dialog: the artist confirms -------------------------------------------
 
-    private GameSheetSliceDialog Dialog(string? root, string? texture)
+    private GameSheetSliceDialog Dialog(string? root, string? texture, IUnityEditorLink? unity = null)
     {
-        var d = new GameSheetSliceDialog(root, texture) { BackupDirectory = _backups };
+        var d = new GameSheetSliceDialog(root, texture) { BackupDirectory = _backups, EditorLink = unity ?? new RecordingEditorLink() };
         d.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         return d;
@@ -165,6 +165,35 @@ public class GameSheetSliceTests : BrushStateIsolated
         Assert.StartsWith("Wrote 3 sprites into Assets/Fighter.png.meta.", d.StatusText.Text);
         Assert.NotEqual(before, Meta(p));
         Assert.False(d.WriteButton.IsEnabled);
+        d.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Writing_slicing_refreshes_the_open_Unity_Editor_instead_of_waiting_for_focus()
+    {
+        using var p = Game();
+        var unity = new RecordingEditorLink(UnityRefreshOutcome.Refreshed);
+        var d = Dialog(p.Root, "Assets/Fighter.png", unity);
+        await d.Preview();
+
+        await d.WriteSlicing();
+
+        Assert.Equal([p.Root], unity.Refreshed);
+        Assert.Contains(UnityRefresh.Done.Said!, d.StatusText.Text);
+        Assert.DoesNotContain("next time it has focus", d.StatusText.Text);
+        d.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Without_an_Editor_writing_slicing_still_says_Unity_picks_it_up_on_focus()
+    {
+        using var p = Game();
+        var d = Dialog(p.Root, "Assets/Fighter.png", new RecordingEditorLink(UnityRefreshOutcome.NoEditor));
+        await d.Preview();
+
+        await d.WriteSlicing();
+
+        Assert.Contains("next time it has focus", d.StatusText.Text);
         d.Close();
     }
 

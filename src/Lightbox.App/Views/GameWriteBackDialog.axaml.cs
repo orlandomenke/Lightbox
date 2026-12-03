@@ -103,6 +103,15 @@ public partial class GameWriteBackDialog : Window
     /// <summary>Where originals are copied; by default Lightbox's own folder, outside every project.</summary>
     public string? BackupDirectory { get; init; } = GameWriteBackOptions.DefaultBackupDirectory();
 
+    /// <summary>The application's link to an open Unity Editor: Unity's CLI on this machine, if any (Q321).</summary>
+    internal static IUnityEditorLink DefaultEditorLink => UnityCliEditorLink.Shared;
+
+    /// <summary>
+    /// Told after anything is written, so the Unity Editor open on the game picks
+    /// it up at once. With no Editor it says nothing and the dialog shows nothing.
+    /// </summary>
+    public IUnityEditorLink? EditorLink { get; init; } = DefaultEditorLink;
+
     /// <summary>The designer's constructor; the application always uses the other one.</summary>
     public GameWriteBackDialog()
     {
@@ -381,24 +390,38 @@ public partial class GameWriteBackDialog : Window
         SetBusy(true);
         StatusText.Text = "Writing…";
         var options = Options();
+        var wrote = false;
         try
         {
-            var result = await Task.Run(() => GameLinkWriteBack.Write(_doc, plan, options));
-            var names = string.Join(", ", result.Written.Where(c => !c.Added).Select(c => c.Name));
-            var added = string.Join(", ", result.Written.Where(c => c.Added).Select(c => c.Name));
-            _lastWrite = string.Join(" ", new[]
+            try
+            {
+                var result = await Task.Run(() => GameLinkWriteBack.Write(_doc, plan, options));
+                var names = string.Join(", ", result.Written.Where(c => !c.Added).Select(c => c.Name));
+                var added = string.Join(", ", result.Written.Where(c => c.Added).Select(c => c.Name));
+                _lastWrite = string.Join(" ", new[]
+                    {
+                        names.Length == 0 ? null : $"Wrote {names} into {string.Join(", ", result.Textures)}.",
+                        added.Length == 0 ? null : $"Added {added} to {string.Join(", ", result.Written.Where(c => c.Added).Select(c => c.TexturePath).Distinct())}.",
+                        result.Clip is null ? null : $"Wrote the timing into {result.Clip}.",
+                    }.OfType<string>())
+                    + (result.Backups.Count == 0 ? "" : $" The original{(result.Backups.Count == 1 ? " is" : "s are")} copied to {Path.GetDirectoryName(result.Backups[0])}.");
+                _written?.Invoke();
+                wrote = true;
+            }
+            catch (GameWriteBackException e)
+            {
+                _lastWrite = e.Message.Length > 0 ? char.ToUpperInvariant(e.Message[0]) + e.Message[1..] : "The write-back stopped.";
+                if (e.Replaced.Count > 0)
                 {
-                    names.Length == 0 ? null : $"Wrote {names} into {string.Join(", ", result.Textures)}.",
-                    added.Length == 0 ? null : $"Added {added} to {string.Join(", ", result.Written.Where(c => c.Added).Select(c => c.TexturePath).Distinct())}.",
-                    result.Clip is null ? null : $"Wrote the timing into {result.Clip}.",
-                }.OfType<string>())
-                + (result.Backups.Count == 0 ? "" : $" The original{(result.Backups.Count == 1 ? " is" : "s are")} copied to {Path.GetDirectoryName(result.Backups[0])}.");
-            _written?.Invoke();
-        }
-        catch (GameWriteBackException e)
-        {
-            _lastWrite = e.Message.Length > 0 ? char.ToUpperInvariant(e.Message[0]) + e.Message[1..] : "The write-back stopped.";
-            if (e.Replaced.Count > 0) _written?.Invoke();
+                    _written?.Invoke();
+                    wrote = true;   // some files did change, and Unity should see them
+                }
+            }
+            // The refresh follows the write (Q321), still busy, so the preview
+            // that follows reads whatever Unity's importer left. What was
+            // written is said first, so it never waits on Unity.
+            StatusText.Text = _lastWrite;
+            if (wrote && (await EditorLink.AfterWrite(plan.Root)).Said is { } unity) _lastWrite += " " + unity;
         }
         finally
         {
