@@ -340,6 +340,9 @@ public class GameLinkGrowTests : IDisposable
     [Fact]
     public void AWriteStoppedAfterThePngLandedLeavesTheGameWholeAndTheNextOneFinishes()
     {
+        // Windows refuses to replace a file another process holds open; that is
+        // the only way to make a rename fail on demand. Linux replaces it anyway.
+        if (!OperatingSystem.IsWindows()) return;
         using var p = Game();
         var doc = Create(p, Spec(cellW: 1024, cellH: 8));
         Ink(doc, 0, 0);
@@ -400,6 +403,9 @@ public class GameLinkGrowTests : IDisposable
     [Fact]
     public void AWriteStoppedAfterTheMetaLandedKeysItsSpritesNextTimeWithoutMintingThemAgain()
     {
+        // Windows refuses to replace a file another process holds open; that is
+        // the only way to make a rename fail on demand. Linux replaces it anyway.
+        if (!OperatingSystem.IsWindows()) return;
         using var p = Game();
         var doc = Create(p);
         Ink(doc, 0, 0);
