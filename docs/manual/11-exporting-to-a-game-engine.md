@@ -281,6 +281,8 @@ writing. It previews and writes nothing until you say so:
 - **One row per sprite** — the cell as the game shows it now beside the cell as
   it will be, which frames show it, and what will happen to it:
   - *Will be written* — drawn, and nothing in the way.
+  - *New sprite* — a drawing in a clip you started with **New game clip** that
+    has no sprite yet; it is added to the sheet (see *Starting a clip empty*).
   - *Not drawn yet* — left exactly as the game has it, so a half-finished clip
     still plays.
   - *Ink past its cell* — you drew outside the sprite's rectangle. A cell on a
@@ -300,8 +302,9 @@ stays off until it is resolved. When you press it, Lightbox rewrites the sheet
 beside the original, decodes the result again and refuses unless every pixel
 outside your cells is byte-for-byte what it was; only then does it replace the
 sheet. The original is copied first to Lightbox's own folder, never into the
-game project, and the window says where. The `.meta` file is never touched,
-so Unity's sprites, controllers and prefabs need nothing. Unity reimports the
+game project, and the window says where. The `.meta` file is not touched,
+except to add the new sprites of a clip you started empty (*Starting a clip
+empty*, below), so Unity's sprites, controllers and prefabs need nothing. Unity reimports the
 picture when you switch back to it.
 
 **Timing goes back too.** Retime the **Drawing** layer and the clip follows on
@@ -320,7 +323,9 @@ to the same backup folder first. Things to know:
 - **Only sprites the clip already has.** A drawing you added is *not written
   — the clip has no sprite for it*. While one is on the layer, the clip's
   timing is left as it is, though your drawings still go into their cells.
-  Adding frames comes later.
+  The exception is a clip you started in Lightbox with **New game clip**
+  (*Starting a clip empty*, below), whose sheet grows a sprite for every new
+  drawing.
 - **Changed in Unity too?** If someone retimed the clip in Unity since you
   opened it, and you retimed it differently here, nothing is written until you
   reopen the clip. If only Unity changed it, Unity's timing is kept.
@@ -446,6 +451,60 @@ A sheet with no real transparency — a checkerboard painted into the picture, o
 figures on a white page — is refused: nothing on it says where one sprite ends
 and the next begins. The command has no key by default (*File* in **Edit ▸
 Configure ▸ Shortcuts**).
+
+### Starting a clip empty
+
+A new animation does not need a sheet first. With a game linked, **File ▸ New
+game clip…** asks for:
+
+- **Folder** — one under the game's `Assets` that already exists (type it, as
+  `Assets/Hero`, or **Browse…**).
+- **Name** — names both files, `Walk.png` and `Walk.anim`.
+- **Cell width and height** — every frame's size in the sheet. The document is
+  this size.
+- **Frame rate**, and whether it **loops**.
+- **Pivot** — *Feet* for a character standing on the ground, *Centre* for an
+  effect.
+
+The window says which four files it will make: the sheet, the clip and their
+`.meta` files. It refuses a name that is already there, so it never replaces
+anything. **Create** makes them and opens a document with one empty drawing on
+its **Drawing** layer. There is no placeholder, since the game has nothing to
+show yet. In Unity the clip appears at once, empty, ready to put on an Animator.
+
+Draw your frames as usual, on new drawings and holds, then **File ▸ Write back
+to game…**. Each drawing that has no sprite yet is listed as a *New sprite*. On
+**Write back** it is added to the sheet, with its own rectangle, its pivot and a
+name in the `.meta` (`Walk_0`, `Walk_1`, …). The clip gets a key for every
+drawing, holds included. Unity shows the grown clip when you switch back to it.
+Things to know:
+
+- **Nothing already in the sheet moves.** A frame keeps its sprite, its
+  rectangle and its identity however much the sheet grows. A prefab or clip that
+  points at `Walk_0` still finds it. The sheet fills one row first, as many
+  cells as fit in 2048 pixels, then grows a row **on top**. Unity measures from
+  the bottom, and that is the only way to grow without moving anything. In an
+  image viewer a long sheet therefore reads from the bottom row up.
+- **Redrawing a frame** that already has a sprite rewrites its cell, as for any
+  clip. **Deleting a drawing** removes its key, but its sprite stays in the
+  sheet, because something in the game may still use it.
+- **What you set in Unity stays.** A physics shape, a 9-slice border, an
+  outline or a rig you give a sprite in Unity's Sprite Editor comes through
+  every later write-back untouched.
+- **Unity's import settings for the sheet matter.** If its Max Size is smaller
+  than the sheet would grow to, or it is set to rescale to a power of two,
+  nothing is written. The window says which setting to change.
+- **An empty drawing** becomes a blank key, a frame where nothing shows, not a
+  sprite.
+- **Changed in Unity?** If a sprite was added to the sheet in Unity after the
+  preview, nothing is written. Preview again.
+- **Keep the document.** The grid lives on it. A clip reopened from the **Game
+  clips** panel opens as an ordinary clip: you can redraw and retime it, but new
+  drawings are not added to it.
+- **Agents** can draw on the clip and preview the write-back
+  (`preview_write_back` marks each new sprite), but cannot create a clip or
+  write. Both are yours. The command has no key by default (*File* in **Edit ▸
+  Configure ▸ Shortcuts**).
 
 ## Exporting the rig — DragonBones
 

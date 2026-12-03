@@ -70,4 +70,30 @@ public class GameSourceFixtureTests
         Assert.Equal(3, doc.GameSource!.Tracks[0].Frames[0].CanvasOffset![0]);
         Assert.Equal(2, doc.GameSource.Tracks[0].Frames.Count);
     }
+
+    /// <summary>
+    /// A clip made by New game clip (Q315): its grid and a sprite whose keys
+    /// have not landed yet load as written, and a newer build's grid keys survive.
+    /// </summary>
+    [Fact]
+    public void ACommittedGridClipLoadsItsGridAndItsUnkeyedSprite()
+    {
+        var doc = Load("game-source-grid-v1.lightbox.json");
+        var grid = doc.GameSource!.Grid!;
+
+        Assert.Equal(("000000000000000000000000000000b2", "Assets/Hero/Walk.png", 16, 24, 128), (grid.Texture, grid.TexturePath, grid.CellWidth, grid.CellHeight, grid.Columns));
+        Assert.Equal([0.5, 0], grid.Pivot);
+        var frames = doc.GameSource.Tracks.Single().Frames;
+        Assert.Null(frames[0].Unkeyed);
+        Assert.True(frames[1].Unkeyed);
+        Assert.Equal(-2049958510L, frames[0].Sprite);
+
+        var json = DocJson.Serialize(doc);
+        Assert.Contains("\"fromANewerBuild\":3", json.Replace(" ", ""));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(json, "\"unkeyed\""));
+
+        var copy = doc.Clone();
+        copy.GameSource!.Grid!.Pivot[0] = 0.25;
+        Assert.Equal(0.5, grid.Pivot[0]);
+    }
 }

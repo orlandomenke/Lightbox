@@ -75,6 +75,11 @@ public enum GameWriteBackStatus
 /// that blocks it; <see cref="Pixels"/> stays the one thing ever written.
 /// </param>
 /// <param name="Pivot">The sprite's pivot, normalised as Unity stores it (y up from the cell's bottom), when known.</param>
+/// <param name="Added">
+/// A new sprite a grown sheet gains for a drawing that had none (Q315): its
+/// <see cref="Cell"/> is in the texture as it will be after growing, and
+/// <see cref="Sprite"/> is the id the <c>.meta</c> will give it.
+/// </param>
 public sealed record GameWriteBackCell(
     string Name,
     long Sprite,
@@ -88,7 +93,9 @@ public sealed record GameWriteBackCell(
     (int Left, int Top, int Right, int Bottom) Overflow,
     byte[]? Current = null,
     byte[]? Drawn = null,
-    double[]? Pivot = null)
+    double[]? Pivot = null,
+    bool Added = false,
+    string? DrawingId = null)
 {
     /// <summary>True for a status that stops the whole write.</summary>
     public bool Blocks => Status is GameWriteBackStatus.Stale or GameWriteBackStatus.Conflict or GameWriteBackStatus.Overflow;
@@ -187,6 +194,9 @@ public sealed class GameWriteBackPlan
 
     /// <summary>The <c>.anim</c> rewrite, when <see cref="Timing"/> is Ready.</summary>
     internal GameClipEdit? ClipEdit { get; }
+
+    /// <summary>A grown sheet's write (Q315), on a document made by <i>New game clip</i>; null on every other.</summary>
+    internal GameSheetGrowth? Growth { get; init; }
 
     /// <summary>
     /// Textures with no real transparency, by path, and the colour each Ready

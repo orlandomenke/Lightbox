@@ -39,6 +39,59 @@ public class UnityMetaWriteTests
         Assert.Equal(["hero"], written.Removed);
     }
 
+    /// <summary>
+    /// Growing a sheet (Q315) passes every existing sprite back at its own rect
+    /// with the new cells after it: every old sprite must keep its name and both
+    /// ids, so a clip or a prefab pointing at it still finds it.
+    /// </summary>
+    [Fact]
+    public void Growing_a_sheet_keeps_every_sprite_its_name_and_ids_and_mints_new_ones()
+    {
+        var first = UnityTextureMetaWriter.WithSprites(MultipleMeta(Texture, 100), "t.png.meta", "hero",
+            [new UnitySpriteRect("hero_0", 0, 0, 32, 32, 0.5, 0)]);
+        var before = Read(first.Text).Slices.Single();
+        string SpriteIdOf(string text, string name) => text.Split('\n')
+            .SkipWhile(l => l != $"      name: {name}").First(l => l.StartsWith("      spriteID: ", StringComparison.Ordinal))[16..];
+        var spriteId0 = SpriteIdOf(first.Text, "hero_0");
+
+        var grown = UnityTextureMetaWriter.WithSprites(first.Text, "t.png.meta", "hero",
+        [
+            new UnitySpriteRect("hero_0", 0, 0, 32, 32, 0.5, 0),
+            new UnitySpriteRect("hero_1", 32, 0, 32, 32, 0.5, 0),
+            new UnitySpriteRect("hero_2", 0, 32, 32, 32, 0.5, 0),
+        ]);
+        var after = Read(grown.Text).Slices;
+        Assert.Empty(Read(grown.Text).Problems);
+
+        Assert.Equal(["hero_0"], grown.Kept);
+        Assert.Equal(["hero_1", "hero_2"], grown.Added);
+        Assert.Empty(grown.Removed);
+        Assert.Equal(before, after[0]);
+        Assert.Equal(spriteId0, SpriteIdOf(grown.Text, "hero_0"));
+        Assert.Equal(3, after.Select(s => s.InternalId).Distinct().Count());
+        Assert.Equal(3, new[] { "hero_0", "hero_1", "hero_2" }.Select(n => SpriteIdOf(grown.Text, n)).Distinct().Count());
+    }
+
+    /// <summary>
+    /// Ids in the form Unity 6 writes them: an <c>internalID</c> that is a
+    /// non-zero 32-bit number (Unity's own sprites in the end-to-end fixture
+    /// are, for example, -2049958510) and a <c>spriteID</c> of 32 lower-case hex digits.
+    /// </summary>
+    [Fact]
+    public void A_minted_sprite_id_is_in_the_form_Unity_writes()
+    {
+        var cells = Enumerable.Range(0, 4).Select(i => new UnitySpriteRect($"hero_{i}", i % 2 * 32, i / 2 * 32, 32, 32, 0.5, 0)).ToArray();
+        var written = UnityTextureMetaWriter.WithSprites(MultipleMeta(Texture, 100), "t.png.meta", "hero", cells);
+        foreach (var s in Read(written.Text).Slices)
+        {
+            Assert.NotEqual(0, s.InternalId);
+            Assert.InRange(s.InternalId, int.MinValue, int.MaxValue);
+        }
+        var spriteIds = written.Text.Split('\n').Where(l => l.StartsWith("      spriteID: ", StringComparison.Ordinal)).Select(l => l[16..]).ToList();
+        Assert.Equal(4, spriteIds.Count);
+        Assert.All(spriteIds, id => Assert.Matches("^[0-9a-f]{32}$", id));
+    }
+
     [Fact]
     public void Everything_but_the_slicing_comes_back_byte_for_byte()
     {

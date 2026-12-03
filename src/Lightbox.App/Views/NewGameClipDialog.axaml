@@ -1,0 +1,66 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Lightbox.App.Views.NewGameClipDialog"
+        Title="New game clip"
+        Icon="/Assets/lightbox.ico"
+        Width="{StaticResource SizeDialogWidth}" SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+
+  <!--
+    File ▸ New game clip… (Q315). A sprite clip that starts empty in the
+    linked Unity game. The fields are New document's, in its order and widths;
+    Create is the artist's OK for the four files it names below, and nothing
+    else is ever written from here.
+  -->
+  <StackPanel Margin="{StaticResource DialogPadding}" Spacing="{StaticResource Space10}">
+
+    <!-- One grid for every row, so every field ends on the edge Browse… sets. -->
+    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="10">
+      <TextBlock Grid.Row="0" Width="{StaticResource SizeDialogLabel}" Text="Folder" VerticalAlignment="Center" />
+      <TextBox Grid.Row="0" Grid.Column="1" x:Name="FolderBox" Text="Assets" TextChanged="OnFieldChanged"
+               PlaceholderText="A folder in the game, e.g. Assets/Hero" />
+      <Button Grid.Row="0" Grid.Column="2" x:Name="BrowseButton" Classes="text" Content="Browse…" Click="OnBrowse" />
+
+      <TextBlock Grid.Row="1" Width="{StaticResource SizeDialogLabel}" Text="Name" VerticalAlignment="Center" />
+      <TextBox Grid.Row="1" Grid.Column="1" x:Name="NameBox" Text="Walk" TextChanged="OnFieldChanged"
+               ToolTip.Tip="Names the clip and its sheet: Name.anim and Name.png" />
+
+      <!-- Value-width numbers (DESIGN.md Sizes), not the whole column. -->
+      <TextBlock Grid.Row="2" Width="{StaticResource SizeDialogLabel}" Text="Cell width (px)" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="2" Grid.Column="1" x:Name="CellWidthBox" Classes="value" HorizontalAlignment="Left"
+                     Minimum="1" Maximum="4096" Increment="8" FormatString="0" Value="64" ValueChanged="OnNumberChanged" />
+      <TextBlock Grid.Row="3" Width="{StaticResource SizeDialogLabel}" Text="Cell height (px)" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="3" Grid.Column="1" x:Name="CellHeightBox" Classes="value" HorizontalAlignment="Left"
+                     Minimum="1" Maximum="4096" Increment="8" FormatString="0" Value="64" ValueChanged="OnNumberChanged" />
+      <TextBlock Grid.Row="4" Width="{StaticResource SizeDialogLabel}" Text="Frame rate (fps)" VerticalAlignment="Center" />
+      <NumericUpDown Grid.Row="4" Grid.Column="1" x:Name="FpsBox" Classes="value" HorizontalAlignment="Left"
+                     Minimum="1" Maximum="240" Increment="1" FormatString="0" Value="12" ValueChanged="OnNumberChanged" />
+
+      <TextBlock Grid.Row="5" Width="{StaticResource SizeDialogLabel}" Text="Pivot" VerticalAlignment="Center" />
+      <ComboBox Grid.Row="5" Grid.Column="1" x:Name="PivotBox" SelectedIndex="0" HorizontalAlignment="Stretch"
+                ToolTip.Tip="Where each sprite is placed from: a character stands on its feet, an effect turns about its centre">
+        <ComboBoxItem Content="Feet (bottom centre)" />
+        <ComboBoxItem Content="Centre" />
+      </ComboBox>
+
+      <CheckBox Grid.Row="6" Grid.Column="1" x:Name="LoopBox" Content="Loops" IsChecked="True" />
+    </Grid>
+    <!-- What Create will make, or why it cannot: said before the button is pressed. -->
+    <Border x:Name="ProblemNotice" Classes="notice warning" IsVisible="False">
+      <TextBlock x:Name="ProblemText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" />
+    </Border>
+    <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="{StaticResource TypeDense}" Opacity="0.85" />
+
+    <UniformGrid x:Name="ButtonRow" Rows="1" ColumnSpacing="8" HorizontalAlignment="Right" Margin="{StaticResource SectionGap}">
+      <Button Classes="tertiary" Content="Cancel" IsCancel="True" Click="OnCancel"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+              MinWidth="{StaticResource SizeDialogButton}" />
+      <!-- Not IsDefault: Enter in a field must not create files in the game. -->
+      <Button x:Name="CreateButton" Classes="primary" Content="Create" Click="OnCreate"
+              ToolTip.Tip="Creates the clip and its sheet in the game, and opens it to draw"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+              MinWidth="{StaticResource SizeDialogButton}" />
+    </UniformGrid>
+  </StackPanel>
+</Window>

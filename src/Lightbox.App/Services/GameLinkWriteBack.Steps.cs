@@ -59,7 +59,7 @@ public static partial class GameLinkWriteBack
             return Refuse($"a {scene.Width}×{scene.Height} canvas is larger than any clip opens on");
         if (scene.Width != source.CanvasWidth || scene.Height != source.CanvasHeight || scene.Left != 0 || scene.Top != 0)
             return Refuse($"the canvas is {scene.Width}×{scene.Height} now and the clip was opened on {source.CanvasWidth}×{source.CanvasHeight}; every frame would land shifted, so nothing is written");
-        var drawn = source.Tracks.FirstOrDefault(t => t.DrawingLayerId is { } id && scene.Layers.Exists(l => l.Id == id));
+        var drawn = DrawnTrack(doc, orNull: true);
         if (drawn is null) return Refuse("the drawing layer the clip was opened with is gone");
 
         var notes = new List<string>();
@@ -67,7 +67,27 @@ public static partial class GameLinkWriteBack
             notes.Add($"the renderer '{(t.Path.Length == 0 ? "root" : t.Path)}' has no drawing layer of its own and is not written");
 
         var layer = scene.Layers.First(l => l.Id == drawn.DrawingLayerId);
-        var (timing, clipEdit) = PlanTiming(doc, source, drawn, layer, index, notes);
+
+        using var cache = new FrameBitmapCache();
+        cache.Rig = RigIndex.For(doc);
+        cache.PoseResolver = (fr, cel) => Skinning.PoseFrameForRender(doc, fr, cel, cache.Rig);
+        // What export leaves out, write-back leaves out: the placeholder is pinned.
+        var skip = scene.Layers
+            .Where(l => BackgroundRules.OmissionFor(l, scene.IsLayerVisible(l), BackgroundHandling.PaperOnly, false) is not null)
+            .Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
+
+        // A sheet made by New game clip grows new sprites for new drawings (Q315).
+        GameTimingChange timing;
+        GameClipEdit? clipEdit;
+        GameSheetGrowth? growth = null;
+        List<GameWriteBackCell> added = [];
+        if (source.Grid is { } grid)
+        {
+            string? refused;
+            (refused, timing, clipEdit, growth, added) = PlanGrowth(doc, source, grid, drawn, layer, index, notes, cache, skip);
+            if (refused is not null) return new GameWriteBackPlan(index.Root, refused, [], notes, expected);
+        }
+        else (timing, clipEdit) = PlanTiming(doc, source, drawn, layer, index, notes);
         // An older record can only find drawings at the frames the clip opened
         // with; after a re-time those show other drawings, and a cell would be
         // written with its neighbour's. Stop rather than guess.
@@ -91,14 +111,6 @@ public static partial class GameLinkWriteBack
             else groups.Add((f, [start]));
         }
 
-        using var cache = new FrameBitmapCache();
-        cache.Rig = RigIndex.For(doc);
-        cache.PoseResolver = (fr, cel) => Skinning.PoseFrameForRender(doc, fr, cel, cache.Rig);
-        // What export leaves out, write-back leaves out: the placeholder is pinned.
-        var skip = scene.Layers
-            .Where(l => BackgroundRules.OmissionFor(l, scene.IsLayerVisible(l), BackgroundHandling.PaperOnly, false) is not null)
-            .Select(l => l.Id).ToHashSet(StringComparer.Ordinal);
-
         var cells = new List<GameWriteBackCell>();
         foreach (var (record, starts) in groups)
         {
@@ -110,7 +122,9 @@ public static partial class GameLinkWriteBack
 
             if (record.Texture is null)
             {
-                cells.Add(Make(GameWriteBackStatus.Skipped, "a blank key; nothing to write"));
+                // On a grown sheet a blank key is just a key: the timing says it,
+                // and a drawing put on it is one of the new cells.
+                if (growth is null) cells.Add(Make(GameWriteBackStatus.Skipped, "a blank key; nothing to write"));
                 continue;
             }
             if (record.Cell is not { Length: 4 } c || record.CanvasOffset is not { Length: 2 } o)
@@ -197,8 +211,10 @@ public static partial class GameLinkWriteBack
                 var surround = new SheetSurround(rows, slices.GetValueOrDefault(group.Key) ?? []);
                 (hashes, current) = ReadCells(rows, group.ToList(), surround);
                 // A redraw with no see-through pixel needs no background, so a
-                // sheet without one still takes it, as it always did.
-                try { background = surround.Background(group.Key); }
+                // sheet without one still takes it, as it always did. A grown
+                // sheet is Lightbox's own, made transparent: its alpha always means something.
+                if (growth is not null && string.Equals(growth.Texture, group.Key, StringComparison.OrdinalIgnoreCase)) background = null;
+                else try { background = surround.Background(group.Key); }
                 catch (GameWriteBackException) when (group.All(c => Opaque(c.Pixels!))) { background = null; }
             }
             catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or GameWriteBackException)
@@ -256,7 +272,13 @@ public static partial class GameLinkWriteBack
             }
         }
 
-        return new GameWriteBackPlan(index.Root, null, cells, notes, expected, backgrounds, slices, timing, clipEdit) { MixedBackground = mixed };
+        // New sprites last: they have no cell on disk to check or picture yet.
+        cells.AddRange(added);
+        return new GameWriteBackPlan(index.Root, null, cells, notes, expected, backgrounds, slices, timing, clipEdit)
+        {
+            MixedBackground = mixed,
+            Growth = growth,
+        };
     }
 
     private static GameWriteBackResult WriteChecked(Doc doc, GameWriteBackPlan plan, GameWriteBackOptions options)
@@ -273,7 +295,9 @@ public static partial class GameLinkWriteBack
         string? clipWritten = null;
         try
         {
-            var fresh = RecheckSlicing(plan, ready, doc);
+            var fresh = RecheckSlicing(plan, ready.Where(c => !c.Added), doc);
+            var growth = plan.Growth;
+            if (growth is not null) CheckGrowthUnchanged(plan, growth, "since the preview");
 
             // ---- stage and prove every texture before replacing any ------------------
             foreach (var group in ready.GroupBy(c => c.TexturePath!, StringComparer.OrdinalIgnoreCase))
@@ -284,9 +308,28 @@ public static partial class GameLinkWriteBack
                 ClearTemp(temp, group.Key);
                 var stamp = Stamp(full);
                 staged.Add((group.Key, full, temp, stamp));
+                if (growth is not null && string.Equals(growth.Texture, group.Key, StringComparison.OrdinalIgnoreCase))
+                {
+                    var existing = cells.Where(c => !c.Added).ToList();
+                    var added = cells.Where(c => c.Added).ToList();
+                    StageGrown(full, temp, group.Key, growth, existing, added, plan, options);
+                    ProveGrown(full, temp, group.Key, growth, existing, added);
+                    continue;
+                }
+                if (cells.Any(c => c.Added)) throw new GameWriteBackException($"{group.Key}: a new sprite outside the clip's own sheet; nothing was written");
                 Stage(full, temp, group.Key, cells, plan, options);
                 Prove(full, temp, group.Key, cells);
             }
+            // The grown sheet's .meta after the sheet: the old rects describe the
+            // old sprites in a taller texture, so the sheet alone landing is safe.
+            if (growth?.Meta is not null)
+            {
+                var (full, temp, stamp) = StageGrownMeta(plan, growth);
+                staged.Add((growth.Texture + ".meta", full, temp, stamp));
+            }
+            // Once more, as late as it can be: Unity reimporting between the
+            // preview and the press is what this is for.
+            if (growth is not null) CheckGrowthUnchanged(plan, growth, "while it was being rewritten");
             // The clip last, so a refused rename leaves its timing the one thing unwritten.
             if (plan.ClipEdit is { } edit)
             {
@@ -316,16 +359,28 @@ public static partial class GameLinkWriteBack
             // Each rename is atomic, but two of them are not: the record follows
             // each texture the moment it lands, so if a later one is refused (the
             // file held open by Unity or a scanner), the record still matches disk.
+            Dictionary<string, GameSourceFrame>? addedRecords = null;
             foreach (var st in staged)
             {
                 File.Move(st.Temp, st.Full, overwrite: true);
                 replaced.Add(st.Rel);
                 if (plan.ClipEdit is { } landed && st.Rel == landed.Path)
                 {
-                    RecordTiming(doc.GameSource.Tracks.First(t => t.DrawingLayerId is not null), landed);
+                    RecordTiming(DrawnTrack(doc), landed, addedRecords);
                     clipWritten = landed.Path;
                     continue;
                 }
+                if (growth is not null && st.Rel == growth.Texture + ".meta")
+                {
+                    // The new sprites exist now: the record knows them at once, as
+                    // unkeyed, so a clip rename refused next is followed by keying
+                    // them, never by minting them a second time.
+                    addedRecords = RecordsFor(growth, ready.Where(c => c.Added));
+                    DrawnTrack(doc).Frames.AddRange(addedRecords.Values);
+                    continue;
+                }
+                if (growth is not null && string.Equals(st.Rel, growth.Texture, StringComparison.OrdinalIgnoreCase))
+                    RecordGrown(doc.GameSource, growth);
                 foreach (var c in ready.Where(c => string.Equals(c.TexturePath, st.Rel, StringComparison.OrdinalIgnoreCase)))
                 {
                     var hash = HashPixels(c.Pixels!, c.Cell.Width * 4);
@@ -334,7 +389,8 @@ public static partial class GameLinkWriteBack
                             f.SourceHash = hash;
                 }
             }
-            return new GameWriteBackResult(replaced.Where(r => r != clipWritten).ToList(), backups, ready, clipWritten);
+            return new GameWriteBackResult(replaced.Where(r => r != clipWritten && !r.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)).ToList(),
+                backups, ready, clipWritten);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
         {
@@ -357,6 +413,19 @@ public static partial class GameLinkWriteBack
     }
 
     // ---- helpers ---------------------------------------------------------------------
+
+    /// <summary>
+    /// The track whose drawing layer is written: the first whose layer still
+    /// exists. The plan and the write both ask this, so a record the write adds
+    /// lands on the track the plan read.
+    /// </summary>
+    private static GameSourceTrack DrawnTrack(Doc doc) => DrawnTrack(doc, orNull: false)!;
+
+    private static GameSourceTrack? DrawnTrack(Doc doc, bool orNull)
+    {
+        var found = doc.GameSource?.Tracks.FirstOrDefault(t => t.DrawingLayerId is { } id && doc.Scene.Layers.Exists(l => l.Id == id));
+        return found ?? (orNull ? null : throw new GameWriteBackException("the drawing layer the clip was opened with is gone"));
+    }
 
     /// <summary>
     /// Why a resolved sprite can no longer take a write at <paramref name="rect"/>,

@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "scene": {
+    "id": "scene_1a21d016479_1",
+    "name": "Walk",
+    "width": 16,
+    "height": 24,
+    "fps": 12,
+    "frameCount": 2,
+    "backgroundColor": "#ffffff",
+    "transparentBackground": true,
+    "ppi": 72,
+    "layers": [
+      {
+        "id": "layer_1a21d01648b_6",
+        "name": "Drawing",
+        "kind": "painted",
+        "visible": true,
+        "locked": false,
+        "alphaLocked": false,
+        "isBackground": false,
+        "onionEnabled": false,
+        "opacity": 1,
+        "blendMode": "normal",
+        "cels": [
+          { "frame": { "id": "f_1a21d01648c_8", "role": "key", "strokes": [] } },
+          { "frame": { "id": "f_1a21d01648c_9", "role": "key", "strokes": [] } }
+        ]
+      }
+    ],
+    "markers": [],
+    "layerGroups": [],
+    "pivot": { "x": 8, "y": 24 }
+  },
+  "referenceSheets": [],
+  "brushTips": {},
+  "clipRegions": {},
+  "palettes": [],
+  "gradients": {},
+  "activeLayerId": "layer_1a21d01648b_6",
+  "gameSource": {
+    "engine": "unity",
+    "clip": "Assets/Hero/Walk.anim",
+    "canvasWidth": 16,
+    "canvasHeight": 24,
+    "tracks": [
+      {
+        "path": "",
+        "classId": 212,
+        "placeholderLayerId": "",
+        "drawingLayerId": "layer_1a21d01648b_6",
+        "frames": [
+          {
+            "start": 0,
+            "length": 1,
+            "texture": "000000000000000000000000000000b2",
+            "sprite": -2049958510,
+            "name": "Walk_0",
+            "texturePath": "Assets/Hero/Walk.png",
+            "cell": [0, 0, 16, 24],
+            "pivot": [0.5, 0],
+            "canvasOffset": [0, 0],
+            "sourceHash": "817dfe335bcad2e1dc517717e9183738325c951b9aa2887180bcde90637fc66d",
+            "drawing": "f_1a21d01648c_8"
+          },
+          {
+            "start": 1,
+            "length": 1,
+            "texture": "000000000000000000000000000000b2",
+            "sprite": 135353216,
+            "name": "Walk_1",
+            "texturePath": "Assets/Hero/Walk.png",
+            "cell": [16, 0, 16, 24],
+            "pivot": [0.5, 0],
+            "canvasOffset": [0, 0],
+            "sourceHash": "8ae5336d2ebc343003bd6f3301f6b4b682ac74ade9d0671b0ab2df501e357983",
+            "drawing": "f_1a21d01648c_9",
+            "unkeyed": true
+          }
+        ]
+      }
+    ],
+    "grid": {
+      "texture": "000000000000000000000000000000b2",
+      "texturePath": "Assets/Hero/Walk.png",
+      "cellWidth": 16,
+      "cellHeight": 24,
+      "columns": 128,
+      "pivot": [0.5, 0],
+      "fromANewerBuild": 3
+    }
+  }
+}
