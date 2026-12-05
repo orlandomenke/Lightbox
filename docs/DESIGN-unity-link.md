@@ -765,7 +765,7 @@ reimports at once.
   - no CLI on PATH or in `%LOCALAPPDATA%\Unity\bin`;
   - no Editor, an Editor on another project, or one still compiling;
   - no Pipeline package;
-  - a CLI that hangs (15 s) or answers something it cannot read.
+  - a CLI that hangs (60 s; `status` alone was measured at 13 s) or answers something it cannot read.
 
   There is no setting, and nothing goes in the project file.
 - **Said when it matters.** A refresh adds *The open Unity Editor has picked it
@@ -776,6 +776,11 @@ reimports at once.
   scripts waiting in the project, even for an artist who turned Unity's Auto
   Refresh off, and in Play Mode that can stop play. The owner chose to refresh
   anyway (Q321), because the CLI reports neither the preference nor Play Mode.
+- **Two small costs, accepted.** The CLI is looked up once, the first time a
+  dialog that writes into the game opens, on the UI thread. That is one file
+  check per PATH entry, so an unreachable network folder on PATH would delay
+  that first opening. And a timed-out run stops the CLI but not a helper it
+  started, which is the CLI's own to stop.
 - **The menu command's name.** The Pipeline package renamed it: it is
   `editor invoke_menu` from 1.0 and `menu` in 0.6. The link tries the new name
   and falls back to the old one only on "no such command" (exit 13).

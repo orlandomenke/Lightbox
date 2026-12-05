@@ -108,7 +108,8 @@ public sealed class UnityCliEditorLink(IUnityCli? cli) : IUnityEditorLink
     /// <summary>The CLI's exit code for "this Editor has no command by that name".</summary>
     internal const int NoSuchCommand = 13;
 
-    private static readonly TimeSpan StatusTimeout = TimeSpan.FromSeconds(15);
+    /// <summary>`unity status` was measured at 13 s on a busy machine (it probes every Editor it knows); 15 s timed out in the E2E.</summary>
+    private static readonly TimeSpan StatusTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan RefreshTimeout = TimeSpan.FromSeconds(90);
 
     private readonly IUnityCli? _cli = cli;
@@ -294,6 +295,8 @@ public sealed class UnityCliProcess(string exe) : IUnityCli
         }
         catch (OperationCanceledException)
         {
+            // Only the CLI itself is stopped. A helper it started that outlives
+            // it is the CLI's to stop; the dialog no longer waits on it either way.
             try { if (!p.HasExited) p.Kill(entireProcessTree: true); }
             catch (InvalidOperationException) { }
             catch (Win32Exception) { }
