@@ -304,8 +304,22 @@ outside your cells is byte-for-byte what it was; only then does it replace the
 sheet. The original is copied first to Lightbox's own folder, never into the
 game project, and the window says where. The `.meta` file is not touched,
 except to add the new sprites of a clip you started empty (*Starting a clip
-empty*, below), so Unity's sprites, controllers and prefabs need nothing. Unity reimports the
-picture when you switch back to it.
+empty*, below), so Unity's sprites, controllers and prefabs need nothing.
+
+**An open Unity Editor picks it up straight away.** If the game is open in
+Unity, Lightbox asks that Editor to refresh right after anything is written:
+a write-back, *Make transparent*, *Write slicing* or *New game clip*. The result line then ends
+with *The open Unity Editor has picked it up.* This works through Unity's own
+command-line tool (`unity`, version 1.1 or later). The game needs Unity's
+Pipeline package (`com.unity.pipeline`) for that tool to reach the Editor.
+There is nothing to switch on. Without the tool, the package or an open
+Editor, nothing is said and nothing goes wrong: Unity reimports the picture
+when you switch back to it, as before. Lightbox only ever asks Unity for its
+own *Assets ▸ Refresh*. It never runs code in the Editor or changes its
+selection, and it never enters Play Mode. A refresh does everything Unity's own
+menu item does, though. Scripts waiting to compile are compiled even if you
+turned Auto Refresh off, and if the game is playing in the Editor, that can
+stop play.
 
 **Timing goes back too.** Retime the **Drawing** layer and the clip follows on
 the next write-back. Lengthen or shorten a hold, drag drawings into a

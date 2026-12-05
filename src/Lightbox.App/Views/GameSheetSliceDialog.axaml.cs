@@ -30,6 +30,9 @@ public partial class GameSheetSliceDialog : Window
     /// <summary>Where the old <c>.meta</c> is copied; by default Lightbox's own folder, outside every game.</summary>
     public string? BackupDirectory { get; init; } = GameWriteBackOptions.DefaultBackupDirectory();
 
+    /// <summary>Told after the slicing is written, so the open Unity Editor picks it up (Q321).</summary>
+    public IUnityEditorLink? EditorLink { get; init; } = GameWriteBackDialog.DefaultEditorLink;
+
     /// <summary>The designer's constructor; the application always uses the other one.</summary>
     public GameSheetSliceDialog()
     {
@@ -154,9 +157,11 @@ public partial class GameSheetSliceDialog : Window
         {
             var backups = BackupDirectory;
             var result = await Task.Run(() => GameSheetSlice.Write(plan, backups));
-            _lastWrite = $"Wrote {result.Sprites} sprites into {result.Texture}.meta."
-                         + (result.Backup is null ? "" : $" The old .meta was copied first, to {result.Backup}.")
-                         + " Unity picks it up the next time it has focus.";
+            var wrote = $"Wrote {result.Sprites} sprites into {result.Texture}.meta."
+                        + (result.Backup is null ? "" : $" The old .meta was copied first, to {result.Backup}.");
+            StatusText.Text = wrote;   // said first; it never waits on Unity
+            var unity = await EditorLink.AfterWrite(plan.Root);
+            _lastWrite = wrote + " " + (unity.Said ?? "Unity picks it up the next time it has focus.");
         }
         catch (GameWriteBackException e)
         {
