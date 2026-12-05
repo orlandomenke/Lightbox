@@ -48,6 +48,11 @@ public sealed partial class IpcDocumentApi
         // opening another one while a scan or plan is under way changes it —
         // and a scrub that read it then would let this game's folder through.
         var linked = Vm.GameLinkRoot;
+        // A Save is rendering the live document on a worker to write the game
+        // (Q320). The window's cover keeps the artist's hand off it; this keeps
+        // an agent's off it too.
+        if (Vm.IsWritingToGame)
+            return IpcProtocol.Response.Fail($"Lightbox is writing {Vm.WritingToGameClip} back to the game; try again in a moment.");
         try
         {
             return request.Op switch

@@ -582,6 +582,62 @@ the document behind the artist's back. Events keep their times; if the clip
 got shorter, an event past the new end is named in the notes. Unity keeps such
 events, and they never fire.
 
+## Save writes back (Q320)
+
+**Built 2026-12-02.** The owner: "when we work this way write/back and save
+should be the same command." On a document opened from a game clip, the
+artist's **Save** and **Save as…** run, in order:
+
+1. **The document.** It is saved first, so it is on disk whatever the game
+   does. A cancelled picker, or a save the format refused, ends there: the game
+   is not touched.
+2. **The game** (`GameSaveWriteBack.Run`). The same plan the window shows is
+   worked out, under the cover a document gets while it opens (Q229). The
+   plan renders the live document on a worker and the scan takes seconds on a
+   real game, so no stroke, tab switch or close may happen under it, and a
+   second Save is refused rather than racing the first. Then one of four
+   things happens, all read off that plan so Save and the window cannot
+   disagree:
+   - **Nothing.** Nothing differs from the game. A cell the game already holds
+     byte for byte is not rewritten (`Changes`). Before that check, every Save
+     after the first rewrote the atlas, Unity reimported it, and another backup
+     copy was left behind.
+   - **Status line only** (`NotWritten`, `CannotWrite`). A reason only linking
+     the game, reopening the clip or redrawing can fix: no link, `Refused`, a
+     stale cell, two drawings for one sprite, `Timing.Blocks`. The window would
+     only be a dialog to dismiss on every save. Checked first, because opening
+     the window for an overflow is pointless while a stale cell would still
+     stop the write.
+   - **The window** (`NeedsTheArtist`, `NeedsADecision`). What it can resolve,
+     or what would change the game in a way nobody drew: ink past a cell (its
+     clip option), a cell on a checkerboard sheet (its cleanup), a Ready sprite
+     another clip also shows, an animation event the new timing leaves past
+     the clip's end (`GameTimingChange.EventsPastEnd`). Nothing is written
+     until its button is pressed.
+   - **Written.** The status line names what was written and everything the
+     window would have shown beside it: a timing that could not be written
+     (`NotWritten`: a drawing with no sprite, which asking on every save while
+     frames are added would make useless), skipped sprites, the plan's notes
+     (rounded keys, a background colour laid under the redraw), and the backup
+     folder.
+3. **The document again**, when the game was written, so the record's new
+   hashes go into the same command. A failure part-way also saves again,
+   because the record follows what landed. The tab is captured before the
+   save and checked after: a save that did not land (counted with
+   `DocumentTab.Saves`, because a clean tab is still clean after a cancelled
+   picker) never reaches the game.
+
+What never reaches the game: autosave, crash recovery, the unsaved-changes
+prompt on closing a tab (closing the app must never open a write-back window),
+and anything an agent can call. IPC has no save, and `preview_write_back`
+stays read-only. **File ▸ Write back to game…** stays as the way to look before
+writing.
+
+Evidence: `GameSaveWriteBackTests` covers each outcome against a real fixture
+project (written, nothing, each kind of decision, no linked folder, a document
+not from a game) and the view model's document, game, document order with the
+record saved.
+
 ## Growing a sheet that starts empty (Q315, Q318, Q319)
 
 **Designed 2026-12-02.** The owner chose (Q315, against the recommendation of a

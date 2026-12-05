@@ -247,8 +247,33 @@ lined up on the character's pivot, so the feet stay on one line however the
 sprites were cut. Draw over the placeholder on any layers you like — everything
 that would export is what goes back.
 
-**File ▸ Write back to game…** opens a window that previews and writes nothing
-until you say so:
+**Saving writes it back.** On a clip document, **File ▸ Save** (Ctrl+S) and
+**Save as…** save the document and then write your drawings and timing into
+the game straight away, when nothing needs a decision. While it does, the
+window takes no input, and a write that takes more than a moment covers the
+canvas with *Writing back to …*. The status line says what was written, what was
+not, any note the window would have shown, and where the originals were
+copied. Saving again with nothing new writes nothing. Your document is
+always saved, whatever happens to the game:
+
+- **The write-back window opens** when it has something you can decide: ink
+  past a cell, a sprite another clip also shows, a sheet with a painted
+  checkerboard, or new timing that ends before one of the clip's animation
+  events (Unity would keep the event, but it would never fire). Nothing is
+  written to the game until you press its button.
+- **The status line says why, and nothing opens**, when only something outside
+  the window can fix it: no game linked on this computer, a sprite or the
+  clip's timing changed in Unity since you opened the clip (reopen it), or
+  one sprite drawn two different ways.
+- A drawing the clip has no sprite for writes the other cells, and the status
+  line says the timing was not written.
+
+Only a save you ask for reaches the game. Autosave, crash recovery and the
+*save changes?* question when you close a tab save the document alone, and so
+does anything an agent does through MCP.
+
+**File ▸ Write back to game…** opens that window yourself, to look before
+writing. It previews and writes nothing until you say so:
 
 - **Game project** — the Unity folder the clip came from: the linked one, or
   the last one used this session; **Browse…** picks another. A folder without the clip
@@ -359,9 +384,11 @@ nothing. Then the fix is outside Lightbox: re-export the sheet with an alpha
 channel, and reopen the clip.
 
 A write-back changes the clip document too — it remembers what it wrote, so the
-next one can tell your own change from someone else's — so **save the clip
-afterwards**. The command has no key by default; give it one in **Edit ▸
-Configure ▸ Shortcuts** under *File*.
+next one can tell your own change from someone else's. A write-back from Save,
+or from the window that Save opened, saves the document again by itself. After
+opening the window from the menu, **save the clip afterwards**. The menu
+command has no key by default; give it one in **Edit ▸ Configure ▸ Shortcuts**
+under *File*.
 
 ### Slicing a game sheet
 

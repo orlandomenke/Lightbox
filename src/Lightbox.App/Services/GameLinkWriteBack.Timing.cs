@@ -160,9 +160,11 @@ public static partial class GameLinkWriteBack
         if (!edit.Changed) return (new GameTimingChange(GameTimingStatus.Unchanged, null, source.Clip, [], before, after), null);
 
         var clipLength = ours[^1].Start + ours[^1].Length;
-        foreach (var t in EventTimes(text).Where(t => t * RateOf(text) > clipLength + 1e-3))
+        var pastEnd = EventTimes(text).Where(t => t * RateOf(text) > clipLength + 1e-3).ToList();
+        foreach (var t in pastEnd)
             notes.Add(FormattableString.Invariant($"an event at {t:0.###}s is past the clip's new end; Unity keeps it, and it never fires"));
-        return (new GameTimingChange(GameTimingStatus.Ready, null, source.Clip, changes, before, after),
+        return (new GameTimingChange(GameTimingStatus.Ready, null, source.Clip, changes, before, after) { EventsPastEnd = pastEnd },
+
             new GameClipEdit(source.Clip, Convert.ToHexStringLower(SHA256.HashData(bytes)), edit.Text, ours, frames));
     }
 

@@ -259,7 +259,7 @@ public partial class MainWindow
         // A document being read from disk (Q229): nothing is edited until it is
         // the document on screen. Swallowed, so a key does not reach a control
         // behind the cover either.
-        if (_vm.IsOpeningDocument)
+        if (_vm.IsCovered)
         {
             e.Handled = true;
             return;
@@ -412,7 +412,7 @@ public partial class MainWindow
                 e.Handled = true;
                 break;
             case "file.saveAs":
-                _ = SaveDocumentAsAsync();
+                OnSaveClicked(this, e);   // the menu item's path, game write-back included (Q320)
                 e.Handled = true;
                 break;
             case "file.saveVersion":

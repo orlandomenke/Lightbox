@@ -139,7 +139,7 @@
 
     <!-- Menu bar -->
     <Menu DockPanel.Dock="Left" VerticalAlignment="Center" x:Name="MainMenu"
-          Background="Transparent" BorderThickness="0" IsEnabled="{Binding !IsOpeningDocument}">
+          Background="Transparent" BorderThickness="0" IsEnabled="{Binding !IsCovered}">
       <MenuItem Header="_File" Classes="top">
         <MenuItem Header="_New…" Click="OnNewClicked" />
         <MenuItem Header="_Open…" Click="OnOpenClicked" />
@@ -2090,7 +2090,7 @@
         </StackPanel></controls:ScaledChrome>
       </Border>
 
-      <views:OpeningCover x:Name="OpeningDocument" Grid.Row="0" Grid.RowSpan="5" IsVisible="{Binding IsOpeningDocument}" />
+      <views:OpeningCover x:Name="OpeningDocument" Grid.Row="0" Grid.RowSpan="5" IsVisible="{Binding IsCovered}" Opacity="{Binding CoverOpacity}" />
       <!-- Where panels wait when they are not in a strip: closed, or in flight
            during a drag. Never shown. -->
       <Panel x:Name="PanelPool" IsVisible="False">

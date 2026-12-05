@@ -315,6 +315,15 @@ public partial class MainWindow
     /// </remarks>
     private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
+        // A Save is writing the game (Q320): closing now would drop the record's
+        // new hashes, and every sprite just written would read as changed in the
+        // game next time. It takes seconds; the artist closes again after.
+        if (_vm.IsWritingToGame)
+        {
+            e.Cancel = true;
+            _vm.AiStatus = $"Still writing {_vm.WritingToGameClip} back to the game; close again in a moment.";
+            return;
+        }
         if (_closeConfirmed) return;
 
         // B99. HasWorkToLose, not IsDirty: a never-saved document badges from
@@ -364,7 +373,7 @@ public partial class MainWindow
         Close();
     }
 
-    private async void OnSaveClicked(object? sender, RoutedEventArgs e) => await SaveDocumentAsAsync();
+    private async void OnSaveClicked(object? sender, RoutedEventArgs e) => await SaveWritingBackAsync(() => SaveDocumentAsAsync());
 
     /// <param name="suggestedName">
     /// What to put in the picker's name box, when the caller already asked the

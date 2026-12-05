@@ -29,7 +29,65 @@ public partial class MainWindow
 
     /// <summary>Ctrl+S: save without a picker when the tab already knows where it lives.</summary>
     private async void OnSaveInPlaceClicked(object? sender, RoutedEventArgs e) =>
-        await SaveOrSaveAsAsync();
+        await SaveWritingBackAsync(() => SaveOrSaveAsAsync());
+
+    /// <summary>
+    /// The artist's Save, and for a document opened from a game clip the
+    /// write-back with it (Q320): the document first, so it is on disk whatever
+    /// the game does; then the game, straight away when nothing needs a
+    /// decision, otherwise the write-back window; then the document again when
+    /// the game was written, so the record's new hashes are saved by the same
+    /// command.
+    /// </summary>
+    /// <remarks>
+    /// Only Save and Save as come here. The unsaved-changes prompt on closing
+    /// saves the document alone, so closing the app never opens a write-back
+    /// window, and autosave and recovery never reach the game.
+    /// </remarks>
+    private async Task SaveWritingBackAsync(Func<Task> save)
+    {
+        var tab = _vm.ActiveTab;
+        var saves = tab?.Saves ?? 0;
+        await save();
+        // A cancelled picker, or a save the format refused: the document did not
+        // land, so the game is not touched either. Counted, not read off IsDirty,
+        // which a tab that was clean before the save still is after a cancel.
+        if (tab is null || tab.Saves == saves || _vm.ActiveTab != tab || !_vm.CanWriteBackToGame) return;
+
+        GameSaveWriteBack game;
+        try
+        {
+            game = await _vm.WriteBackForSaveAsync();
+        }
+        catch (Exception e)
+        {
+            // The document is on disk already; a game file nobody foresaw is said,
+            // never a crash out of an async void handler that loses other tabs.
+            var clip = Path.GetFileNameWithoutExtension(_vm.Doc.GameSource?.Clip ?? "The clip");
+            _vm.AiStatus = $"{clip} was not written back: {e.Message.TrimEnd('.')}.";
+            return;
+        }
+        var stillHere = _vm.ActiveTab == tab;
+        if (game.Outcome is GameSaveOutcome.Written or GameSaveOutcome.Failed)
+        {
+            // The record moved with the game. Saved now when its tab is still in
+            // front; otherwise the tab carries the change mark and says so.
+            if (stillHere && _vm.CanSaveInPlace) _vm.Save();
+            else game = game with { Said = $"{game.Said} Save {tab.Title} to keep what was written." };
+        }
+        _vm.SayGameWriteBack(game);
+        // The window only for what it can resolve; the rest is the status line.
+        if (game.Outcome is not GameSaveOutcome.NeedsTheArtist || !stillHere) return;
+
+        var wrote = false;
+        var dialog = new GameWriteBackDialog(_vm.Doc, _vm.GameLinkRoot, () =>
+        {
+            wrote = true;
+            _vm.NoteGameSourceWritten(tab);
+        });
+        await dialog.ShowDialog(this);
+        if (wrote && _vm.ActiveTab == tab && _vm.CanSaveInPlace) _vm.Save();
+    }
 
     /// <summary>
     /// Save where the document already lives, or ask where to put it.
