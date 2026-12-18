@@ -836,12 +836,12 @@ up the same way.
 
 | | |
 | --- | --- |
-| **Make one** | **File ▸ Use as template** on any open document. It does not move and does not change; it gains a flag and starts appearing in one more list. |
+| **Make one** | **File ▸ Use as template** on any open document. It does not move and does not change; it gains a flag, starts appearing in one more list, and its tab wears 📄 beside its name. Rename it in the Project panel or the project manager and the open tab takes the new name too. |
 | **Start from one** | **File ▸ New from template…** lists the project's templates. Pick one, name it — inside a folder the box offers the folder's name first, as for any new document — and you get a **copy**, yours from the first stroke. |
 | **Edit one** | Open it and draw. It is a document; every tool works on it. |
 | **Stop being one** | Untick the same menu item. Nothing else changes. |
 
-**A template is an asset, and looks like one.** From the next save its row —
+**A template is an asset, and looks like one.** The moment you mark it, its row —
 in the Project panel and in the project manager — wears 📄 and the word
 *Template*, automatically, the way a sheet wears ▤ *Reference*. It appears in
 the project manager's **asset library**, and dragging it onto a folder there

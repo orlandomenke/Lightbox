@@ -285,6 +285,15 @@ public partial class MainViewModel
             // document without the badge noticing — the opposite failure to the
             // one B98 fixes, and the more dangerous of the two.
             tab.Editor.Perform(doc => Core.Projects.Templates.SetTemplate(doc, value));
+            tab.RefreshTemplate();
+            // The project's hint is otherwise written only at save, so the row
+            // went on looking like an ordinary drawing until then while the
+            // document already was a template (reported 2026-12-18).
+            if (tab.Source is { } source)
+            {
+                source.IsTemplate = value ? true : null;
+                ProjectDocker.Refresh();
+            }
             MarkDocumentEdited();
             OnPropertyChanged(nameof(IsActiveDocumentTemplate));
             OnPropertyChanged(nameof(TemplateLabel));
@@ -1641,6 +1650,9 @@ public partial class MainViewModel
         // canvas shows it" and nothing asked the canvas to. A no-op for every
         // project that wears nothing, before and after.
         AttachmentsMayHaveMoved(evenIfBare: dressedBefore);
+        // A rename in the docker or the project window lands here; the open
+        // tab of the renamed document takes its new name.
+        foreach (var tab in Tabs) tab.FollowSourceName();
         MarkDocumentEdited();
     }
 

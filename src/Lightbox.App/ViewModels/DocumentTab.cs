@@ -326,6 +326,36 @@ public sealed partial class DocumentTab : ObservableObject
 
     public string DisplayTitle => IsDirty ? $"{Title} •" : Title;
 
+    /// <summary>Whether this document is a template, for the tab's badge.</summary>
+    /// <remarks>
+    /// Read from the document, which is where the flag lives — the project's
+    /// hint is a copy for the docker. Announced by <see cref="RefreshTemplate"/>,
+    /// because the flag changes through the editor, not through this object.
+    /// </remarks>
+    public bool IsTemplate => Doc.IsTemplateDocument;
+
+    /// <summary>The template glyph the project panel and window wear, so the tab matches them.</summary>
+    public static string TemplateGlyph => Lightbox.Core.Projects.AssetKinds.GlyphOf(Lightbox.Core.Projects.TemplateScopes.Kind);
+
+    /// <summary>Re-announce <see cref="IsTemplate"/> after the flag was set or cleared.</summary>
+    public void RefreshTemplate() => OnPropertyChanged(nameof(IsTemplate));
+
+    /// <summary>
+    /// Take the name the project now records for this document, after a rename
+    /// in the docker or the project window. Returns whether it changed.
+    /// </summary>
+    /// <remarks>
+    /// Reported 2026-12-18: renaming an open document's row renamed the row and
+    /// the file, and the tab went on wearing the old name, because the title is
+    /// a copy taken when the tab opened. The record is the name; the tab follows it.
+    /// </remarks>
+    public bool FollowSourceName()
+    {
+        if (Source is not { Name: { Length: > 0 } name } || name == Title) return false;
+        Title = name;
+        return true;
+    }
+
     public string? FilePath { get; set; }
 
     /// <summary>

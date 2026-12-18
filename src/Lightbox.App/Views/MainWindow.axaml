@@ -1591,11 +1591,11 @@
                     <!-- Project membership, before the name: a loose file and a
                          project animation save to different places, and the tab
                          is where the artist looks when asking which this is. -->
-                    <Border Classes="projectBadge" IsVisible="{Binding IsProjectWork}"
-                            VerticalAlignment="Center"
+                    <Border Classes="projectBadge" IsVisible="{Binding IsProjectWork}" VerticalAlignment="Center"
                             ToolTip.Tip="Part of the open project — saving goes through the project">
                       <TextBlock Text="P" FontSize="{StaticResource TypeHint}" FontWeight="Bold" />
                     </Border>
+                    <Border Classes="projectBadge" IsVisible="{Binding IsTemplate}" VerticalAlignment="Center" ToolTip.Tip="A template — File ▸ New from template… offers it"><TextBlock Text="{x:Static vm:DocumentTab.TemplateGlyph}" FontSize="{StaticResource TypeHint}" /></Border>
                     <Button Content="{Binding DisplayTitle}" Background="Transparent" BorderThickness="0" Padding="11,2"
                             Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ActivateTabCommand}"
                             CommandParameter="{Binding}" />

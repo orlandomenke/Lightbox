@@ -3355,6 +3355,11 @@ test reopens the bug.
   - Fix: store project palettes as JSON, ids intact. `.gpl` stays what it is — an interop format for the docker's Import/Export, not a storage format.
   - Mine, from the previous commit. Found by the variant tests rather than by review. Cost: S
 
+- [x] **B514** `P2` `project` An open template keeps its old name after a rename and does not show it is a template `evidence: TemplateUiTests, RenamingAnOpenDocumentInTheDockerRenamesItsTab, RenamingAnOpenDocumentInTheProjectWindowRenamesItsTab, MarkingATemplateShowsOnItsTabAndItsRowAtOnce`
+  - Reported 2026-12-18: "I created a file, converted it to a template and renamed it in the project docker. The template in the project docker gets renamed. But the open document that is being used as a template does not. It is not presented as a template nor renamed."
+  - **Cause:** three copies that nothing kept in step. The tab's title is a string taken when the tab opened, and a rename changed the record and the file but never the tab. The row's template glyph reads the manifest's hint, which was written only at save, and a row kept across a rebuild never re-announced its glyph anyway. The tab itself had no template mark at all.
+  - **Fix:** the project-changed callback (both the docker's and the project window's renames end there) has every tab take its record's name (`DocumentTab.FollowSourceName`). Marking a template writes the hint at once and refreshes the docker; kept rows re-announce glyph and designation (`ProjectRow.RefreshKind`); the tab wears the template glyph (`DocumentTab.IsTemplate`).
+
 - [x] **B509** `P2` `project` App tests read the artist's real recovery folder, and hang on a modal when it holds a left-behind run `evidence: TheSuiteNeverLooksInTheArtistsRecoveryFolder, ALeftBehindRunInTheArtistsFolderIsNotOfferedToATest`
   - Found 2026-12-01 when a leg of the App suite hung for over an hour on the owner's machine. A heap dump named the test: `StartScreenTests.OfferingTheScreenDoesNothingWhenItIsTurnedOff`, waiting on a task nothing would complete. `OfferStartScreenAsync` asks `RecoverySession.FindLeftBehind` first, and the suite never moved `RecoverySession.DefaultRoot` off the artist's `%LOCALAPPDATA%\Lightbox
 
