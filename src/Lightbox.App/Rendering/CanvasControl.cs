@@ -1822,6 +1822,18 @@ public sealed partial class CanvasControl : Control
         var snapshot = _snapshot;
         if (snapshot is null || Bounds.Width <= 0 || Bounds.Height <= 0) return;
 
+        // Take the queued context work, if any, and hand it over exactly once.
+        var gpuWork = _pendingGpuWork;
+        _pendingGpuWork = null;
+
+        // B321: the midpoint of publish -> drawn — see PresentLatency.Enqueued.
+        _presentWait.Enqueued(snapshot.Seq);
+
+        context.Custom(ComposeDrawOp(snapshot, gpuWork));
+    }
+
+    private DrawOp ComposeDrawOp(RenderSnapshot snapshot, Action<GRContext?>? gpuWork)
+    {
         // Both pointer gizmos, and which one is shown, live in CanvasControl.Pointer.cs.
         BrushCursor? cursor = null;
         if (_hoverPoint is { } p && PointerIntent != CanvasCursorKind.Pick)
@@ -1847,7 +1859,8 @@ public sealed partial class CanvasControl : Control
             (float)_rotationDeg,
             _mirrored,
             (float)(Bounds.Width / 2 + _pan.X),
-            (float)(Bounds.Height / 2 + _pan.Y), _surround);
+            (float)(Bounds.Height / 2 + _pan.Y), _surround,
+            new SKPointI(DocumentOrigin.X, DocumentOrigin.Y));
 
         // Selection overlay paths (surface pixels, the space the op draws in) —
         // built in CanvasControl.Selection.cs from the cached base.
@@ -1876,14 +1889,7 @@ public sealed partial class CanvasControl : Control
                 _txPerspective, TxBandOverlayNow(), TxCageOverlayNow());
         }
 
-        // Take the queued context work, if any, and hand it over exactly once.
-        var gpuWork = _pendingGpuWork;
-        _pendingGpuWork = null;
-
-        // B321: the midpoint of publish -> drawn — see PresentLatency.Enqueued.
-        _presentWait.Enqueued(snapshot.Seq);
-
-        context.Custom(new DrawOp(
+        return new DrawOp(
             new Rect(Bounds.Size), snapshot, view, cursor, ants, openPath, _antsPhase, lazy, txGizmo,
             NoteRendered, FrameTimeReporter(), CameraFrame, GradientAxisPoints(),
             ReferenceBoxes, _newBox, ReferenceSheetBox, EmphasisedGuides(), _draftGuide, WithRigPreview(RigMarks), _balanceDots,
@@ -1892,7 +1898,7 @@ public sealed partial class CanvasControl : Control
             _pathTrace, GpuComposite.ResidencyDisabled ? null : _textures, Solo, pickRing,
             BoneChromes, BonesArePosed, HeatPoints, _hoveredLines,
             FillPreviewForFrame(), _fillPreviewWand, _fillPreviewColor, TrailPoints, MotionArc,
-            CropSurfaceRect(), Symmetry, TiledPreview, LineMatch, Cleanup));
+            CropSurfaceRect(), Symmetry, TiledPreview, LineMatch, Cleanup);
     }
 
     // The tip outline cache and TipOutlinePath moved to CanvasControl.Pointer.cs,
@@ -2235,7 +2241,7 @@ public sealed partial class CanvasControl : Control
         if (!double.IsFinite(factor) || factor <= 0) return;
         var (x, y) = ViewToDoc(anchor);
         _zoom = Math.Clamp(_zoom * factor, MinZoom, MaxZoom);
-        ReanchorAt(anchor, new Point(x, y));
+        ReanchorAt(anchor, SurfacePoint(x, y));
     }
 
     /// <summary>Rotate by degrees keeping the given view point fixed.</summary>
@@ -2243,7 +2249,7 @@ public sealed partial class CanvasControl : Control
     {
         var (x, y) = ViewToDoc(anchor);
         _rotationDeg = (_rotationDeg + degrees) % 360;
-        ReanchorAt(anchor, new Point(x, y));
+        ReanchorAt(anchor, SurfacePoint(x, y));
     }
 
     /// <summary>Mirror the view horizontally, keeping the view center fixed.</summary>
@@ -2252,7 +2258,7 @@ public sealed partial class CanvasControl : Control
         var center = new Point(Bounds.Width / 2, Bounds.Height / 2);
         var (x, y) = ViewToDoc(center);
         _mirrored = !_mirrored;
-        ReanchorAt(center, new Point(x, y));
+        ReanchorAt(center, SurfacePoint(x, y));
     }
 
     public void ZoomIn() => ZoomAt(new Point(Bounds.Width / 2, Bounds.Height / 2), 1.25);
@@ -2270,7 +2276,7 @@ public sealed partial class CanvasControl : Control
         ViewUpdated();
     }
 
-    /// <summary>Adjust pan so <paramref name="docPoint"/> maps back onto <paramref name="viewPoint"/>.</summary>
+    /// <summary>Adjust pan so the surface point <paramref name="docPoint"/> maps back onto <paramref name="viewPoint"/>.</summary>
     private void ReanchorAt(Point viewPoint, Point docPoint)
     {
         var mapped = docPoint.Transform(ViewMatrix());
@@ -3813,8 +3819,14 @@ public sealed partial class CanvasControl : Control
     /// Decomposed view transform for the render thread — primitive canvas ops
     /// only (translate/rotate/scale), no matrix API edge cases.
     /// </summary>
+    /// <remarks>
+    /// <see cref="Origin"/> is the paper's corner in stroke coordinates
+    /// (<see cref="DocumentOrigin"/>). The view works in surface pixels, so an
+    /// overlay handed over in stroke coordinates is drawn moved by it (B515).
+    /// </remarks>
     private readonly record struct ViewState(
-        float DocW, float DocH, float Scale, float RotationDeg, bool Mirrored, float CenterX, float CenterY, SKColor Surround);
+        float DocW, float DocH, float Scale, float RotationDeg, bool Mirrored, float CenterX, float CenterY, SKColor Surround,
+        SKPointI Origin = default);
 
     /// <summary>Called from the render thread once a snapshot has been drawn.</summary>
     /// <summary>
@@ -4022,42 +4034,11 @@ public sealed partial class CanvasControl : Control
                 view.DocH,
                 view.Scale,
                 c => DrawTransparencyCheckerboard(c, view),
-                ToPainterLines(guides),
-                draftGuide is { } d ? ToPainterLine(d) : null,
+                PaintedGuides(),
+                draftGuide is { } d ? OnSurface(ToPainterLine(d)) : null,
                 snapshot.DocViewport,
                 ChannelSoloFilters.For(solo), tiled);
-            DrawCameraFrame(canvas);
-            DrawSymmetryAxis(canvas);
-            DrawGradientAxis(canvas);
-            // B58. Over the artwork and over the guides, under the selection ants:
-            // a rig is furniture you aim with, and the reason guides sit over the
-            // art (an opaque background layer) applies to sockets just as much.
-            RigOverlayPainter.Paint(canvas, rigMarks, view.Scale);
-            RigOverlayPainter.PaintLabels(canvas, rigMarks, view.Scale);
-            // The balance arc is furniture you judge against, same layer of
-            // the sandwich as the rig.
-            BalanceOverlayPainter.Paint(canvas, balanceDots, view.Scale);
-            // The trail is judged against too, and sits under the armature so
-            // the bones stay aimable over it.
-            MotionTrailPainter.Paint(canvas, trail, view.Scale, motionArc);
-            // Heat under the bones, both over the rig marks: the armature is
-            // aimed with the same hand, and the heat is what a weight brush
-            // corrects against.
-            ArmatureOverlayPainter.PaintHeat(canvas, heat, view.Scale);
-            ArmatureOverlayPainter.Paint(canvas, bones, view.Scale, bonesArePosed);
-            // Under the ants: a committed selection outranks a would-be one.
-            FillPreviewPainter.Draw(canvas, fillPreview, fillPreviewWand, fillPreviewColor, view.Scale);
-            LineMatchPainter.Paint(canvas, lineMatch, view.Scale); CleanupPainter.Paint(canvas, cleanup, view.Scale);
-            DrawAnts(canvas);
-            DrawLazyGizmo(canvas);
-            DrawTransformGizmo(canvas);
-            ReferenceBoxPainter.Paint(canvas, referenceBoxes, newBox, sheetBox, view.Scale);
-            DrawObjectSelections(canvas);
-            // Last of the overlays: the dim is a judgement about everything
-            // underneath it, so anything drawn after would float outside the
-            // crop and read as being kept.
-            CropOverlayPainter.Paint(
-                canvas, cropFrame, new SKRect(0, 0, view.DocW, view.DocH), view.Scale);
+            DrawOverlays(canvas);
             canvas.Restore();
 
             if (cursor is { } c) DrawBrushCursor(canvas, c);
@@ -4265,7 +4246,7 @@ public sealed partial class CanvasControl : Control
             // frame, even-odd. Generous bounds so the dimming still reads when
             // the camera is zoomed out past the artwork.
             var bounds = frame.Bounds;
-            bounds.Union(new SKRect(0, 0, view.DocW, view.DocH));
+            bounds.Union(Page);
             bounds.Inflate(bounds.Width + view.DocW, bounds.Height + view.DocH);
 
             using (var outside = new SKPath { FillType = SKPathFillType.EvenOdd })

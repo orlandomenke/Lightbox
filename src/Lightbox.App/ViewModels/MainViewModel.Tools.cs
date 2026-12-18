@@ -1299,7 +1299,7 @@ public partial class MainViewModel
             var moving = new HashSet<string>();
             foreach (var frame in frames)
             {
-                foreach (var index in TransformErasures.MovingWithin(frame.Strokes, mask, w, h))
+                foreach (var index in TransformErasures.MovingWithin(frame.Strokes, mask, w, h, PaperCorner))
                 {
                     moving.Add(frame.Strokes[index].Id);
                 }

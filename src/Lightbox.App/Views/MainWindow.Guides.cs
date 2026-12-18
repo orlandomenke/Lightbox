@@ -321,8 +321,10 @@ public partial class MainWindow
             {
                 if (!guide.Visible || guide.Kind != GuideKind.Line) continue;
                 var angle = ((guide.Angle % 180) + 180) % 180;
-                if (angle < 1 || angle > 179) horizontal.Add(guide.Y);
-                else if (Math.Abs(angle - 90) < 1) vertical.Add(guide.X);
+                // On the ruler's own scale, which starts at the paper's corner (B515).
+                var (x, y) = Canvas.DocToSurface(guide.X, guide.Y);
+                if (angle < 1 || angle > 179) horizontal.Add(y);
+                else if (Math.Abs(angle - 90) < 1) vertical.Add(x);
             }
         }
         // A horizontal guide crosses the *left* ruler, at its height.
@@ -339,7 +341,12 @@ public partial class MainWindow
             LeftRuler.Tracking = null;
             return;
         }
+        // The rulers count from the paper's corner — surface pixels, the space
+        // their mapping comes from — so a stroke coordinate is moved onto it,
+        // or on paper grown left or up the mark sat the grown distance from
+        // the pointer (B515).
         var (x, y) = Canvas.ViewToDoc(p);
+        (x, y) = Canvas.DocToSurface(x, y);
         TopRuler.Tracking = x;
         LeftRuler.Tracking = y;
     }
@@ -386,7 +393,12 @@ public partial class MainWindow
     /// they meant. A guide placed at the origin on a large canvas is a guide
     /// that looks like nothing happened.
     /// </remarks>
-    private (double X, double Y) CanvasMiddle() => (_vm.Doc.Scene.Width / 2.0, _vm.Doc.Scene.Height / 2.0);
+    /// <remarks>In stroke coordinates, so from the paper's corner: on paper grown left or up the middle is not half the size (B515).</remarks>
+    private (double X, double Y) CanvasMiddle()
+    {
+        var scene = _vm.Doc.Scene;
+        return (scene.Left + scene.Width / 2.0, scene.Top + scene.Height / 2.0);
+    }
 
     private void OnAddHorizontalGuide(object? sender, RoutedEventArgs e)
     {

@@ -1772,7 +1772,7 @@ public partial class MainViewModel
             // posed ink is. The commit hands this the record's own strokes,
             // which the view shares ids with — hence the lookup.
             var view = vm.PosedForTransform(frame);
-            var reading = new TransformErasures.RegionReading(view.Strokes, mask, width, height);
+            var reading = new TransformErasures.RegionReading(view.Strokes, mask, width, height, vm.PaperCorner);
             Dictionary<string, Stroke>? seen = null;
             if (!ReferenceEquals(view, frame))
             {

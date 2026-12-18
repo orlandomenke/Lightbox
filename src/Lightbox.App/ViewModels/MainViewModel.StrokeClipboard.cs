@@ -64,7 +64,7 @@ public partial class MainViewModel
         {
             int w = Scene.Width, h = Scene.Height;
             var mask = MaskFromContours(_selectionContours, w, h);
-            var caught = TransformErasures.MovingWithin(frame.Strokes, mask, w, h);
+            var caught = TransformErasures.MovingWithin(frame.Strokes, mask, w, h, PaperCorner);
             if (caught.Count == 0) return null;
             if (PrepareClipForSelection() is not { } selection) return null;
 

@@ -87,7 +87,14 @@ is transparent. Cropping never adds paper.
 
 Paper added on the **left or top** moves where the drawing starts, and
 everything follows it: a stroke is previewed under the pen while you draw,
-including one begun in the new margin, and lands where you drew it. Lifting the
+including one begun in the new margin, and lands where you drew it. So does
+everything drawn over the drawing: the transform box sits round the lines it
+moves, guides are drawn where you grab them, the bucket and wand previews, the
+rig, picked lines and the symmetry and camera frames stay on the drawing, a
+selection drawn round a line transforms and copies that line, filling or
+deleting a selection fills or clears exactly what it holds, the rulers mark
+guides and the pointer where they are, and zooming,
+rotating and mirroring keep the point under the cursor where it is. Lifting the
 pen and undoing a stroke repaint only the part of the drawing the stroke
 touched, as on any other paper. One rough edge is left: playback and scrubbing
 draw the scene whole rather than from tiles (see *If playback or scrubbing
