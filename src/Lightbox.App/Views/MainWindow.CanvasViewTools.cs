@@ -973,7 +973,18 @@ public partial class MainWindow
         // The history for a row, wired the way the docker's is: a revert saves
         // the project first and reloads whatever tab shows the file after.
         window.ViewModel.HistoryFor = _vm.HistoryFor;
-        await window.ShowDialog(this);
+        // The docker's watch keeps running behind the modal window, and a folder
+        // made or deleted on disk meanwhile changes the manifest both show.
+        Action followDisk = window.ViewModel.Rebuild;
+        _vm.ProjectDocker.SyncedWithDisk += followDisk;
+        try
+        {
+            await window.ShowDialog(this);
+        }
+        finally
+        {
+            _vm.ProjectDocker.SyncedWithDisk -= followDisk;
+        }
         _vm.ProjectDocker.Refresh();
     }
 

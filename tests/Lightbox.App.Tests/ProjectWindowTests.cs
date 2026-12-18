@@ -1507,6 +1507,37 @@ public sealed class ProjectWindowTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// A template made on a folder row is a document filed in that folder, so
+    /// it is offered the folder's stem the way New ▸ Document is (B107).
+    /// </summary>
+    [Fact]
+    public async Task ATemplateMadeOnAFolderIsOfferedTheFoldersStem()
+    {
+        var root = TempRoot();
+        try
+        {
+            var (vm, _, knight, _) = OpenOnDisk(root);
+            var offered = new List<string>();
+            vm.AskName = (_, suggested) =>
+            {
+                offered.Add(suggested);
+                return Task.FromResult<string?>(null);
+            };
+
+            vm.SelectedScope = vm.Assets.Single(s => s.Folder?.Id == knight.Id);
+            await vm.CreateTemplateAsync();
+            vm.SelectedScope = null;
+            await vm.CreateTemplateAsync();
+
+            Assert.Equal([$"Knight{ProjectViewModel.NameSeparator}", "Template"], offered);
+        }
+        finally
+        {
+            Drop(root);
+        }
+    }
+
     [Fact]
     public async Task CancellingAnAssetPromptCreatesNothing()
     {

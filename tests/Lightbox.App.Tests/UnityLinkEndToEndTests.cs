@@ -153,6 +153,9 @@ public partial class UnityLinkEndToEndTests(ITestOutputHelper output) : BrushSta
             await dialog.WriteBack();   // what the button's click does
             output.WriteLine("Write back: " + dialog.StatusText.Text);
             Assert.StartsWith($"Wrote {Edited} into Assets/LightboxE2E/Hero.png.", dialog.StatusText.Text);
+            // The live link (Q321): the dialog's own UnityCliEditorLink found this
+            // Editor through Unity's CLI and ran Assets/Refresh in it.
+            Assert.Contains(UnityRefresh.Done.Said!, dialog.StatusText.Text);
             // The artist's way back: the original, byte for byte, in the backup folder.
             var backup = Directory.GetFiles(backups, "Hero.png", SearchOption.AllDirectories).Single();
             Assert.Equal(pngBefore, await File.ReadAllBytesAsync(backup));
@@ -190,8 +193,9 @@ public partial class UnityLinkEndToEndTests(ITestOutputHelper output) : BrushSta
                 .SelectMany(x => Enumerable.Range(0, cell.Height).Select(y => At(x, y))));
         }
 
-        // ---- 4. Back in Unity, by CLI ----------------------------------------
-        await unity.Refresh();
+        // ---- 4. Back in Unity: no refresh of the test's own here. What Unity
+        // holds now is what the write-back's refresh made it import.
+
         var after = await Inspect(unity);
         foreach (var (b, a) in before.Sprites.Zip(after.Sprites))
         {
