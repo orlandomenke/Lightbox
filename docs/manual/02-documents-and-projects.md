@@ -487,9 +487,30 @@ Two of them, and they mean different things:
 | | |
 | --- | --- |
 | **not saved yet** | You made it and the project has not been saved since. It is in the project, it is not on disk, and **Save** writes it. Ordinary — every new folder and document says this until you save. |
-| **not on disk** | This *was* written and its file cannot be found now — deleted in a file manager, on a drive that is not mounted, or lost to a branch switch. Worth looking at. |
+| **not on disk** | This *was* written and its file cannot be found now, and Lightbox did not see it go — it went while the project was closed. Worth looking at. |
 
-Either way the row is dimmed, so you can see at a glance which of your work exists as files. Nothing is removed from the project on your behalf: *"this is in your project and I cannot find it"* is the true statement, and taking it out stays your decision.
+Either way the row is dimmed, so you can see at a glance which of your work exists as files.
+
+#### Working on the folder outside Lightbox
+
+**The project follows what you do to its folder in a file manager while it is
+open.** The docker and the project window both catch up within a moment:
+
+| On disk | In the project |
+| --- | --- |
+| Make a folder | A folder row appears where you made it, named as you named it. **Lightbox never renames a directory you made** — so naming Explorer's *New folder* straight after making it works, and *My Walks* stays *My Walks* on disk. Rename the folder inside Lightbox and its directory takes Lightbox's spelling (`walks`) from then on. |
+| Drop in a `.lightbox.json` drawing | It joins the project, filed in the folder you put it in. Other files are left alone: the project has no row for an image or a text file. |
+| Delete a folder or a drawing | It leaves the project, with everything that was inside it. **A drawing open in a tab stays open**, as a document never saved — closing it asks, and Save asks where — because the tab now holds the only copy. |
+| Move or rename a folder or a drawing | The same row follows it, keeping its status, notes and history, and an open tab saves to where it went. A move Lightbox cannot tell apart from a delete and an add (two files of the same name gone at once) becomes exactly that, which loses nothing on disk. |
+
+The status line says what it took in. Lightbox's own folders — `palettes`,
+`.autosave` and the rest — and anything hidden are never read this way, and
+a folder you name like one of theirs (`_references`) stays your own directory,
+never theirs. **Deleting a folder counts every file in it**, not
+only the drawings the project lists, so a folder of reference images asks
+first and says how many will go. Changes
+made while the project was **closed** are not taken in: a drawing deleted then
+says *not on disk*, and taking it out stays your decision.
 
 **File → New inside a project makes a project document.** It gets a row like any
 other, filed in whatever you have selected, saying *not saved yet* until you save
