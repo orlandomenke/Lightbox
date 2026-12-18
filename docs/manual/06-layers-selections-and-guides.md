@@ -1426,6 +1426,15 @@ overrides both of them, because both mean "leave the rig alone".
 | Show guides | `Ctrl+;` | Take the rig off the screen. It still snaps |
 | Lock guides | `Ctrl+Alt+;` | Pin them where they are, rulers or no rulers |
 
+**Show guides** and **Lock guides** are in **View ▸ Guides** too, beside *Snap
+to guides* — the same two switches, so the two menus always agree.
+
+**A locked rig looks locked.** Its guides are drawn dashed and fainter than at
+rest, whatever tool is in hand, so you can see the lock before you reach for
+one. Press on a locked guide with Move or the Arrow and the status line says
+the guides are locked and where to unlock them; the press still goes to the
+tool, so the lock never stops you moving the drawing beside a guide.
+
 **⌐** and **🔒** in the shortcut bar are the last two, and they appear there
 only while the rulers do — off the rulers, neither could change anything.
 

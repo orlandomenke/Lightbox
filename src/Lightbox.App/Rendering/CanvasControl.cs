@@ -2411,6 +2411,7 @@ public sealed partial class CanvasControl : Control
             // to have its own arm further down with its own hit test, so which
             // guides you could reach, how near you had to be and whether a lock
             // was respected all depended on which tool was in hand.
+            SayIfLockedGuidePressed(pp.Position); // Q324: a lock that says nothing reads as a bug
             if (GuideDragEnabled && GuideAt(pp.Position) is { } grabbed)
             {
                 var guideShift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);

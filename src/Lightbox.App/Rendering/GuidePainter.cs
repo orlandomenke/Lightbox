@@ -57,6 +57,12 @@ public static class GuidePainter
 
         /// <summary>The one the options are pointed at.</summary>
         Selected,
+
+        /// <summary>
+        /// Locked (Q324): dashed and quieter than at rest, so the lock is legible
+        /// before anyone reaches for a guide and never louder than the rig it pins.
+        /// </summary>
+        Locked,
     }
 
     /// <summary>A guide flattened for the render thread. See <c>CanvasControl.GuideLine</c>.</summary>
@@ -161,6 +167,8 @@ public static class GuidePainter
         using var mark = Stroke();
         using var casing = Stroke();
         casing.Color = OverlayStyle.Casing;
+        // Q324: made only when something is locked, so an unlocked rig pays nothing for it.
+        using var dash = AnyLocked(guides) ? SKPathEffect.CreateDash([6f / scale, 4f / scale], 0) : null;
 
         if (guides is { Count: > 0 } lines)
         {
@@ -176,6 +184,7 @@ public static class GuidePainter
                     ? Emphasis.None
                     : emphasis;
                 var styled = Tint(thin, mark, casing, forLines, scale);
+                thin.PathEffect = emphasis == Emphasis.Locked ? dash : null;
 
                 // Casing first and for the whole guide, so no line's casing is
                 // drawn over another line's accent.
@@ -197,7 +206,7 @@ public static class GuidePainter
                 // canvas corner. Without a mark, "you can drag this" is a
                 // sentence in the manual and a hunt on the screen. Last, so the
                 // grip sits over the lines that cross it.
-                if (emphasis != Emphasis.None && guide.Kind is KindGrid or KindIsometric)
+                if (emphasis is not (Emphasis.None or Emphasis.Locked) && guide.Kind is KindGrid or KindIsometric)
                 {
                     pens.Grip(
                         canvas, guide.X, guide.Y, round: false,
@@ -207,6 +216,7 @@ public static class GuidePainter
             }
         }
 
+        thin.PathEffect = null;
         if (draft is not { } pulled) return;
         // The styled line, because it is the thing you are looking at: the
         // whole gesture is aiming a line, and a draft drawn as faintly as the
@@ -246,6 +256,18 @@ public static class GuidePainter
     /// Set the paints for one emphasis. Returns whether it is one the overlay
     /// style draws — cased — rather than a quiet pass.
     /// </summary>
+    private static SKColor Quieter(SKColor color) => color.WithAlpha((byte)(color.Alpha * 3 / 5));
+
+    private static bool AnyLocked(IReadOnlyList<Line>? guides)
+    {
+        if (guides is null) return false;
+        for (var i = 0; i < guides.Count; i++)
+        {
+            if (guides[i].Emphasis == Emphasis.Locked) return true;
+        }
+        return false;
+    }
+
     private static bool Tint(SKPaint thin, SKPaint mark, SKPaint casing, Emphasis emphasis, float scale)
     {
         var styled = emphasis is Emphasis.Hover or Emphasis.Selected;
@@ -256,6 +278,8 @@ public static class GuidePainter
             Emphasis.Hover => (
                 OverlayStyle.Accent, OverlayStyle.Reference, OverlayStyle.LineWidth + OverlayStyle.HoverLineGain),
             Emphasis.Selected => (OverlayStyle.Accent, OverlayStyle.Reference, OverlayStyle.LineWidth),
+            // Quieter than at rest, never louder: a lock means leave the rig alone (Q324).
+            Emphasis.Locked => (Quieter(OverlayStyle.QuietLine), Quieter(OverlayStyle.QuietMark), 1f),
             _ => (OverlayStyle.QuietLine, OverlayStyle.QuietMark, 1f),
         };
         thin.Color = line;

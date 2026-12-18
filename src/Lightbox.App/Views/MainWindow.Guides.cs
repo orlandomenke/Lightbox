@@ -239,6 +239,7 @@ public partial class MainWindow
                 ApplyRulers();
             }
         };
+        Canvas.LockedGuidePressed += OnLockedGuidePressed;
         ApplyRulers();
     }
 
@@ -290,9 +291,22 @@ public partial class MainWindow
     /// </remarks>
     private static double BrushSizeStep(double size) => Math.Max(1, Math.Round(size / 10));
 
-    private void RefreshGuideGrab() =>
-        Canvas.GuideDragEnabled =
-            _vm.ReachesGuides && _vm.Workspace.GuidesVisible && !_vm.Workspace.GuidesLocked;
+    private void RefreshGuideGrab()
+    {
+        var shown = _vm.Workspace.GuidesVisible;
+        var locked = shown && _vm.Workspace.GuidesLocked;
+        Canvas.GuideDragEnabled = _vm.ReachesGuides && shown && !locked;
+        Canvas.GuidesLocked = locked;
+        Canvas.LockedGuidesInReach = _vm.ReachesGuides && locked;
+    }
+
+    /// <summary>
+    /// Say why a guide did not come with the press (Q324). Posted, because the
+    /// press goes on to the tool, which writes its own status first.
+    /// </summary>
+    private void OnLockedGuidePressed() =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            _vm.AiStatus = "Guides are locked — unlock them in Guides ▸ Lock guides (Ctrl+Alt+;) to move one.");
 
     private void RefreshRulerMapping()
     {

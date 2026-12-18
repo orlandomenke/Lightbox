@@ -81,6 +81,47 @@ public sealed partial class CanvasControl
     private bool _guideDragEnabled;
 
     /// <summary>
+    /// Whether the guides on show are locked, so they are drawn locked (Q324).
+    /// </summary>
+    /// <remarks>
+    /// Separate from <see cref="GuideDragEnabled"/>, which a brush in hand also
+    /// turns off: a lock is a state of the rig whatever the tool, and the point
+    /// of drawing it is that it can be seen before anyone reaches for a guide.
+    /// </remarks>
+    public bool GuidesLocked
+    {
+        get => _guidesLocked;
+        set
+        {
+            if (_guidesLocked == value) return;
+            _guidesLocked = value;
+            InvalidateVisual();
+        }
+    }
+
+    private bool _guidesLocked;
+
+    /// <summary>
+    /// Whether the tool in hand would pick a guide up if they were not locked.
+    /// </summary>
+    public bool LockedGuidesInReach { get; set; }
+
+    /// <summary>
+    /// A press landed on a guide that the lock kept from being picked up (Q324).
+    /// </summary>
+    /// <remarks>
+    /// The press itself carries on to the tool as it always did: a lock pins the
+    /// rig, and must not stop the Move tool moving the drawing beside a guide.
+    /// This only lets the window say why the guide did not come with it.
+    /// </remarks>
+    public event Action? LockedGuidePressed;
+
+    private void SayIfLockedGuidePressed(Point view)
+    {
+        if (LockedGuidesInReach && LockedGuidePressed is { } said && GuideAt(view) is not null) said();
+    }
+
+    /// <summary>
     /// The guides to draw, or null for none — in which case nothing
     /// guide-related is drawn at all.
     /// </summary>
@@ -316,6 +357,12 @@ public sealed partial class CanvasControl
     /// </remarks>
     internal IReadOnlyList<GuideLine>? EmphasisedGuides()
     {
+        if (_guidesLocked && _guides is { Count: > 0 } pinned)
+        {
+            var locked = new List<GuideLine>(pinned.Count);
+            foreach (var guide in pinned) locked.Add(guide with { Emphasis = GuidePainter.Emphasis.Locked });
+            return locked;
+        }
         if (!GuideDragEnabled || _guides is not { Count: > 0 } guides) return _guides;
         var lit = new List<GuideLine>(guides.Count);
         foreach (var guide in guides)
