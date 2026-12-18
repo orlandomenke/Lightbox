@@ -184,7 +184,10 @@ public static class GuidePainter
                     ? Emphasis.None
                     : emphasis;
                 var styled = Tint(thin, mark, casing, forLines, scale);
-                thin.PathEffect = emphasis == Emphasis.Locked ? dash : null;
+                // Locked is dashed - except a grid, whose many lines across the view
+                // are exactly where dashing costs a frame (perf-warden, Q324): it
+                // stays solid at the locked alpha, which is still quieter than rest.
+                thin.PathEffect = emphasis == Emphasis.Locked && guide.Kind != KindGrid ? dash : null;
 
                 // Casing first and for the whole guide, so no line's casing is
                 // drawn over another line's accent.
@@ -364,6 +367,47 @@ public static class GuidePainter
         var radians = degrees * Math.PI / 180;
         var dx = (float)Math.Cos(radians) * reach;
         var dy = (float)Math.Sin(radians) * reach;
-        canvas.DrawLine(x - dx, y - dy, x + dx, y + dy, paint);
+        float x0 = x - dx, y0 = y - dy, x1 = x + dx, y1 = y + dy;
+        // A dashed line is generated dash by dash along its whole length, and a
+        // guide's runs far past the page so it crosses any view: dashing it as
+        // drawn made a locked rig paint 5-7x one at rest (perf-warden, Q324).
+        // So a dashed segment is cut to what the canvas can show first, and one
+        // that misses it entirely - most of a grid's - is not drawn at all.
+        if (paint.PathEffect is not null && !ClipToView(canvas, ref x0, ref y0, ref x1, ref y1)) return;
+        canvas.DrawLine(x0, y0, x1, y1, paint);
+    }
+
+    /// <summary>
+    /// Cut a segment to the canvas's clip, in the canvas's own coordinates
+    /// (Liang-Barsky). False when nothing of it is visible.
+    /// </summary>
+    private static bool ClipToView(SKCanvas canvas, ref float x0, ref float y0, ref float x1, ref float y1)
+    {
+        var view = canvas.LocalClipBounds;
+        view.Inflate(2, 2);
+        float dx = x1 - x0, dy = y1 - y0, enter = 0, leave = 1;
+        Span<float> p = [-dx, dx, -dy, dy];
+        Span<float> q = [x0 - view.Left, view.Right - x0, y0 - view.Top, view.Bottom - y0];
+        for (var i = 0; i < 4; i++)
+        {
+            if (p[i] == 0)
+            {
+                if (q[i] < 0) return false;
+                continue;
+            }
+            var at = q[i] / p[i];
+            if (p[i] < 0)
+            {
+                if (at > leave) return false;
+                if (at > enter) enter = at;
+            }
+            else
+            {
+                if (at < enter) return false;
+                if (at < leave) leave = at;
+            }
+        }
+        (x0, y0, x1, y1) = (x0 + enter * dx, y0 + enter * dy, x0 + leave * dx, y0 + leave * dy);
+        return true;
     }
 }

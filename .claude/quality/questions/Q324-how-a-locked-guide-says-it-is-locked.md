@@ -22,3 +22,11 @@ The cost: the guide rig's look now carries one more state alongside scenery,
 reachable, hovered and selected. The locked style must stay quieter than
 scenery, never louder, because a lock means "leave the rig alone" and a lock
 that draws the eye defeats its own purpose.
+
+**Built 2026-12-18, with one consequence to know about:** a locked **grid** is
+fainter but solid, not dashed. Perf-warden measured the dash on every guide at
+5-7x the cost of an unlocked paint (+24 ms at a hundred guides, past a 60 Hz
+frame), and a grid's lines are the ones that fill the view. Every other locked
+guide is dashed, and dashed segments are cut to the view before they are drawn.
+LockedGuidePaintCostTests holds the cost at parity. Say so if a locked grid
+must be dashed too; the price is that frame.

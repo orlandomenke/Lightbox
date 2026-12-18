@@ -414,7 +414,7 @@ dictionary cannot be read; a test holds its accent to the palette's.
   in hand it is still quiet, a touch stronger; the guide the pointer is on and
   the one that is selected are the styled line. **Locked, it is quieter than at
   rest** (Q324): dashed 6/4 screen px at 60% of the at-rest alpha, no casing, no
-  grip, whatever tool is in hand — a lock means leave the rig alone, so it must
+  grip, whatever tool is in hand — except a **grid, which stays solid** at the locked alpha, because dashing the lines that fill the view cost a frame — a lock means leave the rig alone, so it must
   never draw the eye more than the rig it pins.
 - **A cross marks a point that is not a grip** — a pivot, a registration mark —
   in a lighter weight than a line, because at that size a line's casing is most
