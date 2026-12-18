@@ -404,12 +404,18 @@ dictionary cannot be read; a test holds its accent to the palette's.
   lines are dashed, because they are the other drawing shown for reference,
   not the one being drawn on. A third: the resize dialog's outline preview dashes
   **today's paper** and draws the new paper solid — the decision is the solid
-  one.
+  one. **The one exception is not a copy:** a locked guide (Q324) is the guide
+  itself, dashed, because the dash there means *pinned* — and it is the only
+  guide state with no casing and no grip, so it cannot be mistaken for a
+  reference copy, which keeps its casing whole.
 - **A guide at rest is one faint pass**, not a styled line: a perspective rig of
   thirty lines must not read as thirty selections — lines in a quiet blue, a
   guide's own marks and its label in the amber turned down. With the Move tool
   in hand it is still quiet, a touch stronger; the guide the pointer is on and
-  the one that is selected are the styled line.
+  the one that is selected are the styled line. **Locked, it is quieter than at
+  rest** (Q324): dashed 6/4 screen px at 60% of the at-rest alpha, no casing, no
+  grip, whatever tool is in hand — except a **grid, which stays solid** at the locked alpha, because dashing the lines that fill the view cost a frame — a lock means leave the rig alone, so it must
+  never draw the eye more than the rig it pins.
 - **A cross marks a point that is not a grip** — a pivot, a registration mark —
   in a lighter weight than a line, because at that size a line's casing is most
   of the mark. A ring marks a point too: where the next click lands, or a pivot.

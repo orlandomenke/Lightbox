@@ -365,6 +365,7 @@ public partial class MainWindow : Window
 
         _shortcuts.Load();
         ShowSaveGestures();
+        ShowGuideGestures();
         KeyDown += OnKeyDown;
         // B417: with nothing focused — a fresh window, a closed dialog — the
         // first arrow press went to Avalonia's keyboard navigation, which

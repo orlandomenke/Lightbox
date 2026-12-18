@@ -935,6 +935,7 @@ public partial class MainWindow
         await new ConfigureWindow(_shortcuts, _vm).ShowDialog(this);
         // A rebind has to reach the menu labels, or they advertise the old key.
         ShowSaveGestures();
+        ShowGuideGestures();
     }
 
     /// <summary>

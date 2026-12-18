@@ -57,6 +57,12 @@ public static class GuidePainter
 
         /// <summary>The one the options are pointed at.</summary>
         Selected,
+
+        /// <summary>
+        /// Locked (Q324): dashed and quieter than at rest, so the lock is legible
+        /// before anyone reaches for a guide and never louder than the rig it pins.
+        /// </summary>
+        Locked,
     }
 
     /// <summary>A guide flattened for the render thread. See <c>CanvasControl.GuideLine</c>.</summary>
@@ -161,6 +167,8 @@ public static class GuidePainter
         using var mark = Stroke();
         using var casing = Stroke();
         casing.Color = OverlayStyle.Casing;
+        // Q324: made only when something is locked, so an unlocked rig pays nothing for it.
+        using var dash = AnyLocked(guides) ? SKPathEffect.CreateDash([6f / scale, 4f / scale], 0) : null;
 
         if (guides is { Count: > 0 } lines)
         {
@@ -176,6 +184,10 @@ public static class GuidePainter
                     ? Emphasis.None
                     : emphasis;
                 var styled = Tint(thin, mark, casing, forLines, scale);
+                // Locked is dashed - except a grid, whose many lines across the view
+                // are exactly where dashing costs a frame (perf-warden, Q324): it
+                // stays solid at the locked alpha, which is still quieter than rest.
+                thin.PathEffect = emphasis == Emphasis.Locked && guide.Kind != KindGrid ? dash : null;
 
                 // Casing first and for the whole guide, so no line's casing is
                 // drawn over another line's accent.
@@ -197,7 +209,7 @@ public static class GuidePainter
                 // canvas corner. Without a mark, "you can drag this" is a
                 // sentence in the manual and a hunt on the screen. Last, so the
                 // grip sits over the lines that cross it.
-                if (emphasis != Emphasis.None && guide.Kind is KindGrid or KindIsometric)
+                if (emphasis is not (Emphasis.None or Emphasis.Locked) && guide.Kind is KindGrid or KindIsometric)
                 {
                     pens.Grip(
                         canvas, guide.X, guide.Y, round: false,
@@ -207,6 +219,7 @@ public static class GuidePainter
             }
         }
 
+        thin.PathEffect = null;
         if (draft is not { } pulled) return;
         // The styled line, because it is the thing you are looking at: the
         // whole gesture is aiming a line, and a draft drawn as faintly as the
@@ -242,6 +255,18 @@ public static class GuidePainter
         canvas.DrawLine(guide.X, guide.Y - arm, guide.X, guide.Y + arm, mark);
     }
 
+    private static SKColor Quieter(SKColor color) => color.WithAlpha((byte)(color.Alpha * 3 / 5));
+
+    private static bool AnyLocked(IReadOnlyList<Line>? guides)
+    {
+        if (guides is null) return false;
+        for (var i = 0; i < guides.Count; i++)
+        {
+            if (guides[i].Emphasis == Emphasis.Locked) return true;
+        }
+        return false;
+    }
+
     /// <summary>
     /// Set the paints for one emphasis. Returns whether it is one the overlay
     /// style draws — cased — rather than a quiet pass.
@@ -256,6 +281,8 @@ public static class GuidePainter
             Emphasis.Hover => (
                 OverlayStyle.Accent, OverlayStyle.Reference, OverlayStyle.LineWidth + OverlayStyle.HoverLineGain),
             Emphasis.Selected => (OverlayStyle.Accent, OverlayStyle.Reference, OverlayStyle.LineWidth),
+            // Quieter than at rest, never louder: a lock means leave the rig alone (Q324).
+            Emphasis.Locked => (Quieter(OverlayStyle.QuietLine), Quieter(OverlayStyle.QuietMark), 1f),
             _ => (OverlayStyle.QuietLine, OverlayStyle.QuietMark, 1f),
         };
         thin.Color = line;
@@ -340,6 +367,47 @@ public static class GuidePainter
         var radians = degrees * Math.PI / 180;
         var dx = (float)Math.Cos(radians) * reach;
         var dy = (float)Math.Sin(radians) * reach;
-        canvas.DrawLine(x - dx, y - dy, x + dx, y + dy, paint);
+        float x0 = x - dx, y0 = y - dy, x1 = x + dx, y1 = y + dy;
+        // A dashed line is generated dash by dash along its whole length, and a
+        // guide's runs far past the page so it crosses any view: dashing it as
+        // drawn made a locked rig paint 5-7x one at rest (perf-warden, Q324).
+        // So a dashed segment is cut to what the canvas can show first, and one
+        // that misses it entirely - most of a grid's - is not drawn at all.
+        if (paint.PathEffect is not null && !ClipToView(canvas, ref x0, ref y0, ref x1, ref y1)) return;
+        canvas.DrawLine(x0, y0, x1, y1, paint);
+    }
+
+    /// <summary>
+    /// Cut a segment to the canvas's clip, in the canvas's own coordinates
+    /// (Liang-Barsky). False when nothing of it is visible.
+    /// </summary>
+    private static bool ClipToView(SKCanvas canvas, ref float x0, ref float y0, ref float x1, ref float y1)
+    {
+        var view = canvas.LocalClipBounds;
+        view.Inflate(2, 2);
+        float dx = x1 - x0, dy = y1 - y0, enter = 0, leave = 1;
+        Span<float> p = [-dx, dx, -dy, dy];
+        Span<float> q = [x0 - view.Left, view.Right - x0, y0 - view.Top, view.Bottom - y0];
+        for (var i = 0; i < 4; i++)
+        {
+            if (p[i] == 0)
+            {
+                if (q[i] < 0) return false;
+                continue;
+            }
+            var at = q[i] / p[i];
+            if (p[i] < 0)
+            {
+                if (at > leave) return false;
+                if (at > enter) enter = at;
+            }
+            else
+            {
+                if (at < enter) return false;
+                if (at < leave) leave = at;
+            }
+        }
+        (x0, y0, x1, y1) = (x0 + enter * dx, y0 + enter * dy, x0 + leave * dx, y0 + leave * dy);
+        return true;
     }
 }
