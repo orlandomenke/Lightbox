@@ -635,6 +635,7 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
         // B76. A different project's pending folders are not this one's — and an
         // id carried across would make a saved folder read as unsaved.
         _unwrittenFolders.Clear();
+        _onDisk = project is null ? DiskBaseline.Empty : ProjectDiskSync.Baseline(project);
         Rebuild();
     }
 
@@ -1558,6 +1559,9 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     public void MarkAllSaved()
     {
         _dirty.Clear();
+        // Everything the manifest names is written now, so all of it can be
+        // missed if it goes.
+        if (Project is { } saved) _onDisk = ProjectDiskSync.Baseline(saved);
         // B76. Everything pending has just been written, so nothing is.
         _unwrittenFolders.Clear();
         // And the rows have to be told. Clearing the sets changes the *answer*
@@ -1707,7 +1711,73 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     /// purpose so the watcher, a manual refresh and a test all use the same one
     /// path rather than three that can disagree.
     /// </remarks>
-    public void Refresh() => Rebuild();
+    public void Refresh() => RefreshReporting();
+
+    /// <summary><see cref="Refresh"/>, saying whether a change on disk was taken in.</summary>
+    private bool RefreshReporting()
+    {
+        var report = SyncWithDisk();
+        Rebuild();
+        if (!report.Changed) return false;
+        Status = DiskSyncSentence(report);
+        SyncedWithDisk?.Invoke();
+        _changed();
+        return true;
+    }
+
+    /// <summary>
+    /// Raised after a refresh brought the manifest in line with a change made
+    /// on disk — for the project window, which shows the same manifest.
+    /// </summary>
+    public event Action? SyncedWithDisk;
+
+    /// <summary>
+    /// What the project's folder held when it was last looked at — a change on
+    /// disk is a difference from this, never from the manifest.
+    /// </summary>
+    /// <remarks>
+    /// The manifest and the disk disagree for Lightbox's own reasons: Remove
+    /// from project keeps the file, a re-file moves it at the next save, the
+    /// project window adds folders the save writes. None of those is the artist
+    /// in a file manager. Taken when a project is adopted and after every save,
+    /// and kept current by each sync.
+    /// </remarks>
+    private DiskBaseline _onDisk = DiskBaseline.Empty;
+
+    /// <summary>
+    /// Take in what was done to the project's folder outside Lightbox
+    /// (2026-12-18): folders and Lightbox documents made there join, and what
+    /// was deleted or moved there is deleted or moved here.
+    /// </summary>
+    private DiskSyncReport SyncWithDisk()
+    {
+        if (Project is not { } project) return DiskSyncReport.None;
+        var report = ProjectDiskSync.Sync(project, _onDisk);
+        foreach (var gone in report.DocumentsRemoved) _dirty.Remove(gone.Id);
+        foreach (var gone in report.FoldersRemoved) _unwrittenFolders.Remove(gone.Id);
+        return report;
+    }
+
+    private static string DiskSyncSentence(DiskSyncReport report)
+    {
+        static string Names(IEnumerable<ProjectFolder> folders, IEnumerable<DocumentRef> documents) =>
+            string.Join(", ", folders.Select(f => $"“{f.Name}”").Concat(documents.Select(d => $"“{d.Name}”")));
+
+        var parts = new List<string>();
+        if (report.FoldersAdded.Count + report.DocumentsAdded.Count > 0)
+        {
+            parts.Add("added " + Names(report.FoldersAdded, report.DocumentsAdded));
+        }
+        if (report.FoldersMoved.Count + report.DocumentsMoved.Count > 0)
+        {
+            parts.Add("followed " + Count(report.FoldersMoved.Count + report.DocumentsMoved.Count, "move"));
+        }
+        if (report.FoldersRemoved.Count + report.DocumentsRemoved.Count > 0)
+        {
+            parts.Add("removed " + Names(report.FoldersRemoved, report.DocumentsRemoved));
+        }
+        return $"Changed on disk — {string.Join("; ", parts)}.";
+    }
 
     /// <summary>
     /// What the project row is called: the folder on disk, not the manifest name.
@@ -1943,7 +2013,9 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     private void RefreshFromDisk()
     {
         if (Project is null) return;
-        Refresh();
+        // A change taken in from disk has already said what it was, which is
+        // the more useful sentence of the two.
+        if (RefreshReporting()) return;
         Status = MissingCount switch
         {
             0 => "Re-read from disk — everything is where the project says.",
@@ -2740,7 +2812,8 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
                 return false;
             }
             var (folders, documents) = ProjectFolders.Contents(project.Manifest, folder);
-            return folders.Count > 1 || documents.Count > 0;
+            return folders.Count > 1 || documents.Count > 0
+                || ProjectIo.UnlistedFilesUnder(project, folder) > 0;
         }
     }
 
@@ -2759,6 +2832,10 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
             var inside = new List<string>();
             if (folders.Count > 1) inside.Add(Count(folders.Count - 1, "folder"));
             if (documents.Count > 0) inside.Add(Count(documents.Count, "document"));
+            if (ProjectIo.UnlistedFilesUnder(project, folder) is > 0 and var other)
+            {
+                inside.Add(Count(other, "other file"));
+            }
             return inside.Count == 0
                 ? $"Delete the empty folder “{folder.Name}” from disk?"
                 : $"Delete “{folder.Name}” and the {string.Join(" and ", inside)} inside it, "

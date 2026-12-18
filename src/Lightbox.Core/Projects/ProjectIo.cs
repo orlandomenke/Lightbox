@@ -914,6 +914,37 @@ public static class ProjectIo
     /// another application is a thing to report, not to die on.
     /// </para>
     /// </remarks>
+    /// <summary>
+    /// How many files under a folder's directory the project has no row for —
+    /// images, notes, a drawing that would not read. Deleting the folder deletes
+    /// them too, so a delete has to count them rather than call it empty.
+    /// </summary>
+    /// <remarks>
+    /// The sensitivity review of the disk sync (2026-12-18): a folder made in a
+    /// file manager is imported, its 200 reference JPGs are not, and the
+    /// confirmation counted only the manifest — "Delete the empty folder", no
+    /// prompt, and a recursive delete past the recycle bin.
+    /// </remarks>
+    public static int UnlistedFilesUnder(Project project, ProjectFolder folder)
+    {
+        if (string.IsNullOrEmpty(project.Root)) return 0;
+        var relative = ProjectFolders.PathOf(project.Manifest, folder);
+        if (ResolveInProject(project, relative) is not { } full || !Directory.Exists(full)) return 0;
+        var listed = project.Manifest.Documents.Select(d => d.Path)
+            .Concat((project.Manifest.Sheets ?? []).Select(s => s.Path))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            return Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories)
+                .Count(f => !listed.Contains(Path.GetRelativePath(project.Root, f).Replace('\\', '/')));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Cannot count it: say there is something, so the delete asks.
+            return 1;
+        }
+    }
+
     public static bool DeleteInProject(Project project, string relativePath)
     {
         if (string.IsNullOrWhiteSpace(relativePath)) return false;
@@ -1121,7 +1152,7 @@ public static class ProjectIo
     /// document and silently skipped sheets — the recorded path then pointed
     /// at a file that did not exist, which reads as lost work.
     /// </remarks>
-    private static void RepathUnder(ProjectManifest manifest, string was, string now)
+    internal static void RepathUnder(ProjectManifest manifest, string was, string now)
     {
         var prefix = $"{was}/";
         foreach (var document in manifest.Documents)

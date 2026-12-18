@@ -352,6 +352,24 @@ public sealed partial class DocumentTab : ObservableObject
     private Lightbox.Core.Projects.DocumentRef? _source;
 
     /// <summary>
+    /// Its document left the project — deleted on disk, outside Lightbox —
+    /// and this tab now holds the only copy of the drawing.
+    /// </summary>
+    /// <remarks>
+    /// Decided with the owner (2026-12-18): the tab stays, as a document that
+    /// has never been saved, so closing it asks and Save asks where. Counted as
+    /// an edit as well, because an untouched tab is one whose close would not
+    /// ask — and here the close would lose the drawing.
+    /// </remarks>
+    public void LeaveProject()
+    {
+        Source = null;
+        FilePath = null;
+        _savedRevision = -1;
+        NoteEditOutsideTheRecord();
+    }
+
+    /// <summary>
     /// Whether this tab's work belongs to the open project — the tab strip's
     /// P badge, so a loose file and a project animation are tellable apart
     /// before saving teaches the difference.

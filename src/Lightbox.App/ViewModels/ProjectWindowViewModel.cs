@@ -1390,7 +1390,8 @@ public sealed partial class ProjectWindowViewModel : ObservableObject
     {
         if (row is not { IsFolder: true, Folder: { } folder }) return false;
         var (folders, documents) = ProjectFolders.Contents(Manifest, folder);
-        return folders.Count > 1 || documents.Count > 0;
+        return folders.Count > 1 || documents.Count > 0
+            || ProjectIo.UnlistedFilesUnder(_project, folder) > 0;
     }
 
     /// <summary>What the confirmation should say, so the artist knows the size of it.</summary>
@@ -1402,6 +1403,10 @@ public sealed partial class ProjectWindowViewModel : ObservableObject
             var inside = new List<string>();
             if (folders.Count > 1) inside.Add($"{folders.Count - 1} folder{(folders.Count == 2 ? "" : "s")}");
             if (documents.Count > 0) inside.Add($"{documents.Count} document{(documents.Count == 1 ? "" : "s")}");
+            if (ProjectIo.UnlistedFilesUnder(_project, folder) is > 0 and var other)
+            {
+                inside.Add($"{other} other file{(other == 1 ? "" : "s")}");
+            }
             return inside.Count == 0
                 ? $"Delete the empty folder “{folder.Name}” from disk?"
                 : $"Delete “{folder.Name}” and the {string.Join(" and ", inside)} inside it, "

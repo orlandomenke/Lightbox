@@ -1606,6 +1606,7 @@ public partial class MainViewModel
     private void OnProjectChanged()
     {
         OnPropertyChanged(nameof(HasProject));
+        ReleaseTabsThatLeftTheProject();
         // Read before RegisterResources re-derives it: a change that removed
         // the variant's last attachment nulls the resolver in there, and the
         // repaint below must still happen or the armor outlives its record.
@@ -1618,6 +1619,25 @@ public partial class MainViewModel
         // project that wears nothing, before and after.
         AttachmentsMayHaveMoved(evenIfBare: dressedBefore);
         MarkDocumentEdited();
+    }
+
+    /// <summary>
+    /// A tab whose document is no longer in the project — deleted on disk, or
+    /// removed from the docker — keeps its drawing as a document never saved.
+    /// </summary>
+    /// <remarks>
+    /// Left pointing at the old entry, the tab went on wearing the project
+    /// badge and its Save went to a project that no longer listed it, so the
+    /// drawing reached no file at all.
+    /// </remarks>
+    private void ReleaseTabsThatLeftTheProject()
+    {
+        if (ProjectDocker.Project is not { } project) return;
+        var listed = project.Manifest.Documents.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var tab in Tabs)
+        {
+            if (tab.Source is { } source && !listed.Contains(source.Id)) tab.LeaveProject();
+        }
     }
 
     /// <summary>A blank document for a new animation, matching the active scene's shape.</summary>
