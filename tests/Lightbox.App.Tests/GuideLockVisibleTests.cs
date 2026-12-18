@@ -62,8 +62,39 @@ public class GuideLockVisibleTests(ITestOutputHelper output) : BrushStateIsolate
 
         output.WriteLine($"status: {vm.AiStatus}");
         Assert.Contains("locked", vm.AiStatus, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Guides", vm.AiStatus);
+        // Both menus, because the lock is in both (Q323) and the owner hunted for it in one.
+        Assert.Contains("View ▸ Guides ▸ Lock guides", vm.AiStatus);
+        Assert.Contains("Edit ▸ Lock guides", vm.AiStatus);
+        Assert.Contains("Ctrl+Alt+;", vm.AiStatus);
+        Assert.DoesNotContain("Oem", vm.AiStatus);
         Assert.Equal(100, vm.Guides[0].Y);
+    }
+
+    /// <summary>The key is the one the artist bound, not the one the message was written with.</summary>
+    [AvaloniaFact]
+    public void AReboundLockKeyIsTheOneTheStatusAndMenusName()
+    {
+        var (window, vm, canvas) = Open();
+        var lockKey = window.ShortcutsForTests.Definitions.Single(d => d.Id == "canvas.lockGuides");
+        lockKey.Current = new KeyGesture(Key.L, KeyModifiers.Control | KeyModifiers.Shift);
+        window.ShowGuideGestures();
+        vm.AddGuide(GuideKind.Line, 0, 100);
+        vm.ActiveTool = ToolId.Move;
+        vm.Workspace.GuidesLocked = true;
+        Pump(window);
+
+        var (vx, vy) = canvas.DocToView(200, 100);
+        var at = canvas.TranslatePoint(new Point(vx, vy), window)!.Value;
+        window.MouseDown(at, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(at, MouseButton.Left, RawInputModifiers.None);
+        Pump(window);
+
+        output.WriteLine($"status: {vm.AiStatus}");
+        Assert.Contains("Ctrl+Shift+L", vm.AiStatus);
+        Assert.DoesNotContain("Ctrl+Alt+;", vm.AiStatus);
+        var items = window.GetLogicalDescendants().OfType<MenuItem>().Where(m => m.Header as string == "Lock guides").ToList();
+        Assert.Equal(2, items.Count);
+        Assert.All(items, m => Assert.Equal(lockKey.Current, m.InputGesture));
     }
 
     [AvaloniaFact]
@@ -152,7 +183,13 @@ public class GuideLockVisibleTests(ITestOutputHelper output) : BrushStateIsolate
         Assert.True(lockItem.IsChecked);
         Assert.False(show.IsChecked);
 
-        // Q323: still under Edit too, bound to the same switch.
-        Assert.Equal(2, window.GetLogicalDescendants().OfType<MenuItem>().Count(m => m.Header as string == "Lock guides"));
+        // Q323: still under Edit too, bound to the same switch, and every copy shows its key.
+        foreach (var header in new[] { "Show guides", "Lock guides" })
+        {
+            var copies = window.GetLogicalDescendants().OfType<MenuItem>().Where(m => m.Header as string == header).ToList();
+            Assert.Equal(2, copies.Count);
+            Assert.All(copies, m => Assert.NotNull(m.InputGesture));
+            Assert.All(copies, m => Assert.False(string.IsNullOrEmpty(ToolTip.GetTip(m) as string)));
+        }
     }
 }

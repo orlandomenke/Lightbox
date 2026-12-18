@@ -329,8 +329,8 @@
                   IsChecked="{Binding Workspace.RulersVisible, Mode=TwoWay}"
                   InputGesture="Ctrl+R"
                   ToolTip.Tip="Drag out of a ruler to place a guide. While they are up, guides can be picked up and moved." />
-        <MenuItem Header="Show guides" ToggleType="CheckBox" IsChecked="{Binding Workspace.GuidesVisible, Mode=TwoWay}" ToolTip.Tip="Hiding the rig still leaves it snapping — see View ▸ Guides ▸ Snap to guides" />
-        <MenuItem Header="Lock guides" ToggleType="CheckBox" IsChecked="{Binding Workspace.GuidesLocked, Mode=TwoWay}" ToolTip.Tip="Pin them where they are, so working near one cannot nudge it" />
+        <MenuItem x:Name="EditShowGuidesMenu" Header="Show guides" ToggleType="CheckBox" IsChecked="{Binding Workspace.GuidesVisible, Mode=TwoWay}" ToolTip.Tip="Hiding the rig still leaves it snapping — see View ▸ Guides ▸ Snap to guides" />
+        <MenuItem x:Name="EditLockGuidesMenu" Header="Lock guides" ToggleType="CheckBox" IsChecked="{Binding Workspace.GuidesLocked, Mode=TwoWay}" ToolTip.Tip="Pin them where they are, so working near one cannot nudge it" />
         <Separator />
         <!-- Autosave. Zero is a real answer, not a mistake — someone working
              on a network drive may well want it off. -->
@@ -611,8 +611,8 @@
           <MenuItem Header="Guide sets…" Click="OnGuideSets"
                     ToolTip.Tip="Name this document's guides as a set the project keeps, or manage the sets it has. Needs a project." />
           <Separator />
-          <MenuItem Header="Show guides" ToggleType="CheckBox" IsChecked="{Binding Workspace.GuidesVisible, Mode=TwoWay}" />
-          <MenuItem Header="Lock guides" ToggleType="CheckBox" IsChecked="{Binding Workspace.GuidesLocked, Mode=TwoWay}" ToolTip.Tip="Also under Edit (Q323): where you look for it when looking at guides" />
+          <MenuItem x:Name="ViewShowGuidesMenu" Header="Show guides" ToggleType="CheckBox" IsChecked="{Binding Workspace.GuidesVisible, Mode=TwoWay}" ToolTip.Tip="Hiding the rig still leaves it snapping — see View ▸ Guides ▸ Snap to guides" />
+          <MenuItem x:Name="ViewLockGuidesMenu" Header="Lock guides" ToggleType="CheckBox" IsChecked="{Binding Workspace.GuidesLocked, Mode=TwoWay}" ToolTip.Tip="Pin them where they are, so working near one cannot nudge it" />
           <MenuItem Header="Snap to guides" ToggleType="CheckBox"
                     IsChecked="{Binding SnapToGuides, Mode=TwoWay}" />
           <MenuItem Header="Clear all guides" Command="{Binding ClearGuidesCommand}" />

@@ -252,10 +252,6 @@ public static class GuidePainter
         canvas.DrawLine(guide.X, guide.Y - arm, guide.X, guide.Y + arm, mark);
     }
 
-    /// <summary>
-    /// Set the paints for one emphasis. Returns whether it is one the overlay
-    /// style draws — cased — rather than a quiet pass.
-    /// </summary>
     private static SKColor Quieter(SKColor color) => color.WithAlpha((byte)(color.Alpha * 3 / 5));
 
     private static bool AnyLocked(IReadOnlyList<Line>? guides)
@@ -268,6 +264,10 @@ public static class GuidePainter
         return false;
     }
 
+    /// <summary>
+    /// Set the paints for one emphasis. Returns whether it is one the overlay
+    /// style draws — cased — rather than a quiet pass.
+    /// </summary>
     private static bool Tint(SKPaint thin, SKPaint mark, SKPaint casing, Emphasis emphasis, float scale)
     {
         var styled = emphasis is Emphasis.Hover or Emphasis.Selected;

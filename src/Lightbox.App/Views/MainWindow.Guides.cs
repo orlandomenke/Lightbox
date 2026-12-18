@@ -304,9 +304,37 @@ public partial class MainWindow
     /// Say why a guide did not come with the press (Q324). Posted, because the
     /// press goes on to the tool, which writes its own status first.
     /// </summary>
-    private void OnLockedGuidePressed() =>
+    /// <remarks>
+    /// Both menus are named, because the lock is in both (Q323) and the owner
+    /// was hunting for it in the one the message would otherwise leave out. The
+    /// key is read from <see cref="ShortcutMap"/>, so a rebinding is what it says.
+    /// </remarks>
+    private void OnLockedGuidePressed()
+    {
+        var key = GestureText("canvas.lockGuides");
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            _vm.AiStatus = "Guides are locked — unlock them in Guides ▸ Lock guides (Ctrl+Alt+;) to move one.");
+            _vm.AiStatus = "Guides are locked — unlock with View ▸ Guides ▸ Lock guides or Edit ▸ Lock guides"
+                + (key is null ? "." : $" ({key})."));
+    }
+
+    /// <summary>The window's shortcut map, for tests that rebind a key and read what follows.</summary>
+    internal Services.ShortcutMap ShortcutsForTests => _shortcuts;
+
+    /// <summary>An action's current key as a menu would print it, or null when it has none.</summary>
+    private string? GestureText(string id) =>
+        _shortcuts.Definitions.FirstOrDefault(d => d.Id == id)?.Current?.ToString("p", null);
+
+    /// <summary>
+    /// Put the current Show guides / Lock guides keys on their menu items, in
+    /// both menus — <see cref="ShowSaveGestures"/>'s reason, and called beside it.
+    /// </summary>
+    internal void ShowGuideGestures()
+    {
+        var show = _shortcuts.Definitions.FirstOrDefault(d => d.Id == "canvas.showGuides")?.Current;
+        var lockKey = _shortcuts.Definitions.FirstOrDefault(d => d.Id == "canvas.lockGuides")?.Current;
+        EditShowGuidesMenu.InputGesture = ViewShowGuidesMenu.InputGesture = show;
+        EditLockGuidesMenu.InputGesture = ViewLockGuidesMenu.InputGesture = lockKey;
+    }
 
     private void RefreshRulerMapping()
     {
