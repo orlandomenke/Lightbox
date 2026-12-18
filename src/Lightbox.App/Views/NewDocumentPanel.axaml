@@ -14,7 +14,7 @@
 
     <DockPanel>
       <TextBlock Text="Name" Width="{StaticResource SizeDialogLabel}" VerticalAlignment="Center" />
-      <TextBox x:Name="NameBox" Text="Untitled" />
+      <TextBox x:Name="NameBox" controls:NameEntry.SelectOnShow="True" Text="Untitled" />
     </DockPanel>
 
     <!--

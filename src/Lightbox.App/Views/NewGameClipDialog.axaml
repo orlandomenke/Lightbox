@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Lightbox.App.Controls"
         x:Class="Lightbox.App.Views.NewGameClipDialog"
         Title="New game clip"
         Icon="/Assets/lightbox.ico"
@@ -23,7 +24,7 @@
       <Button Grid.Row="0" Grid.Column="2" x:Name="BrowseButton" Classes="text" Content="Browse…" Click="OnBrowse" />
 
       <TextBlock Grid.Row="1" Width="{StaticResource SizeDialogLabel}" Text="Name" VerticalAlignment="Center" />
-      <TextBox Grid.Row="1" Grid.Column="1" x:Name="NameBox" Text="Walk" TextChanged="OnFieldChanged"
+      <TextBox Grid.Row="1" Grid.Column="1" x:Name="NameBox" controls:NameEntry.SelectOnShow="True" Text="Walk" TextChanged="OnFieldChanged"
                ToolTip.Tip="Names the clip and its sheet: Name.anim and Name.png" />
 
       <!-- Value-width numbers (DESIGN.md Sizes), not the whole column. -->

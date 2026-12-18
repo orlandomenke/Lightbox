@@ -4925,6 +4925,11 @@ test reopens the bug.
   - Fix: relay `ProjectViewModel.PropertyChanged` for `HasProject` directly.
   - Reported from a build. Cost: S
 
+- [x] **B512** `P3` `ui` A name box opens with its offer unselected, so typing adds to it instead of replacing it `evidence: NameEntryTests, EveryRenameBoxInTheUiSelectsItsName, AnInlineRenameBoxSelectsTheNameEachTimeItOpens`
+  - Reported 2026-12-18: "When creating a folder or document and it shows the name pop up. Make sure the default text is pre-selected so we can directly overwrite the name." Asked to hold app-wide.
+  - **Cause:** no shared rule. `TextPrompt` put the caret at the end (B107, so a folder stem could be continued) and that rule was applied to every offer; the project rows' and project window's inline rename boxes never took focus at all; the layer docker and the palette each had their own hand-rolled focus-and-select, so the menu rename of a layer got neither.
+  - **Fix:** `NameEntry.SelectOnShow`, one attached behaviour: focus on show, the offer selected so typing replaces it. A folder stem (`Knight - `) is the one exception B107 keeps: nothing selected, caret after it. On every inline rename box (a test reads every `.axaml` and fails on one without it), `TextPrompt`, the version label, the timeline marker label and the New document / project / game clip name boxes; the two hand-rolled copies are gone.
+
 - [x] **B501** `P3` `ui` A front tab pulled from its group and dropped at a neighbour's far edge lands one slot early `evidence: ATabPulledFromItsGroupLandsWhereItWasDroppedNotOneSlotEarly`
   - Found 2026-10-23 by an adversary review of the B500 fix (`fix/ui/left-dock-targets`). `DockZones.Beside` takes one off the insert index when the dragged panel already has a slot earlier on the same side, because lifting it out closes that slot and everything after it moves up. That is only true when the panel was alone in its slot. `DockLayout.Dock` lifts a front tab out of a multi-tab group and the group stays, so nothing moves up and the panel lands one slot before where the preview showed it. Only a front tab hits this: tabs behind are not in the slot list at all.
   - Fixed with its test: the correction applies only when the slot will close — a whole-group drag, or a strip of fewer than two tabs.
