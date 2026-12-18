@@ -960,14 +960,14 @@ public partial class MainViewModel
         }
         var had = _transform.BandPasses.Count > 0;
         if (!had && passes.Count == 0) return;
-        _transform.BandPasses = passes;
+        _transform.BandPasses = OnSurface(passes);
         // The ants have no single matrix to ride in this mode, so they stay on
         // the record's outline rather than following a band. Better an outline
         // that has not moved than one that claims a transform it cannot express.
         TransformPreviewChanged?.Invoke(null);
         if (_transform.MovingBounds is { } box)
         {
-            _publish.MarkDirty(SKRectI.Round(box));
+            _publish.MarkDirty(SKRectI.Round(OnSurface(box)));
         }
         else
         {
@@ -1004,12 +1004,13 @@ public partial class MainViewModel
         }
         if (_transform.CageMesh is null && mesh is null) return;
         _transform.CageMesh = mesh;
+        var shown = _transform.CageMeshOnSurface = OnSurface(mesh);
         TransformPreviewChanged?.Invoke(null);
         var dirty = _transform.CageDirty;
-        if (mesh is not null)
+        if (shown is not null)
         {
-            var now = SKRectI.Ceiling(mesh.Bounds);
-            if (_transform.MovingBounds is { } box) now.Union(SKRectI.Round(box));
+            var now = SKRectI.Ceiling(shown.Bounds);
+            if (_transform.MovingBounds is { } box) now.Union(SKRectI.Round(OnSurface(box)));
             now.Inflate(2, 2);
             dirty = dirty is { } was ? SKRectI.Union(was, now) : now;
             _transform.CageDirty = now;
@@ -1036,6 +1037,8 @@ public partial class MainViewModel
         }
         // Identity is "no preview": it renders the same and skips the split.
         if (matrix is { } m && m.IsIdentity) matrix = null;
+        // B516: stored and shown in surface pixels; the gizmo's is stroke-space.
+        matrix = OnSurface(matrix);
         if (_transform.Preview is null && matrix is null) return;
         var before = _transform.Preview;
         _transform.Preview = matrix;
@@ -1072,7 +1075,9 @@ public partial class MainViewModel
     /// </remarks>
     private SKRectI? PreviewDirtyRegion(SKMatrix? before, SKMatrix? after)
     {
-        if (_transform.MovingBounds is not { } bounds) return null;
+        if (_transform.MovingBounds is not { } strokeBounds) return null;
+        // The matrices are surface-space (B516), so the bounds go there first.
+        var bounds = OnSurface(strokeBounds);
         var was = before is { } b ? b.MapRect(bounds) : bounds;
         var now = after is { } a ? a.MapRect(bounds) : bounds;
         was.Union(now);

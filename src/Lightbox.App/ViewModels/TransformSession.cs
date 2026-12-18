@@ -77,6 +77,13 @@ sealed class TransformSession
     /// mapped once, on apply, by <c>CommitTransformCore</c>. Re-mapping N frames of
     /// geometry on every pointer event would be both slow and destructive of undo;
     /// moving finished pixels for one frame is neither.
+    /// <para>
+    /// <b>In surface pixels (B516)</b>, the space the moving bitmaps and the
+    /// ants are in: the gizmo hands over a stroke-space matrix and
+    /// <c>PreviewTransform</c> converts it on the way in. On paper grown left
+    /// or up the two differ by the page's corner, and a stroke-space matrix
+    /// repainted the wrong region, so the drag showed nothing until release.
+    /// </para>
     /// </remarks>
     internal SKMatrix? Preview { get; set; }
 
@@ -87,7 +94,7 @@ sealed class TransformSession
     /// A list rather than a matrix because a band scale is not one affine map —
     /// it is one per band, and that is the whole reason it can do something a
     /// scale cannot. Empty in every other mode, which is what the pass builder
-    /// keys on.
+    /// keys on. In surface pixels, like <see cref="Preview"/> (B516).
     /// </remarks>
     internal IReadOnlyList<(SKRectI Source, SKMatrix Matrix)> BandPasses { get; set; } = [];
 
@@ -96,6 +103,17 @@ sealed class TransformSession
     /// Null in every other mode and while the lattice is untouched.
     /// </summary>
     internal Lightbox.Raster.PassMesh? CageMesh { get; set; }
+
+    /// <summary>
+    /// <see cref="CageMesh"/> in surface pixels, for the renderer (B516).
+    /// </summary>
+    /// <remarks>
+    /// Two copies rather than one, unlike the matrix, because the commit reads
+    /// the mesh back against the lattice's box in stroke coordinates to
+    /// resample imported pixels. The same object as <see cref="CageMesh"/>
+    /// whenever the page's corner is zero.
+    /// </remarks>
+    internal Lightbox.Raster.PassMesh? CageMeshOnSurface { get; set; }
 
     /// <summary>
     /// Where the cage's last preview put pixels, so the next one can repaint
@@ -194,6 +212,7 @@ sealed class TransformSession
     {
         BandPasses = [];
         CageMesh = null;
+        CageMeshOnSurface = null;
         CageDirty = null;
     }
 

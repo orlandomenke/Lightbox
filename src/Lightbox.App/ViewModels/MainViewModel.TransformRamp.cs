@@ -205,7 +205,7 @@ public partial class MainViewModel
     /// the ramp. Null when the ramp is off, so the single matrix stands.
     /// </summary>
     private SKMatrix? RampPreviewAt(Layer layer, int index) =>
-        RampApplies && _rampBox is { } box ? MatrixOf(box.At(RampShareAt(layer, index))) : null;
+        RampApplies && _rampBox is { } box ? OnSurface(MatrixOf(box.At(RampShareAt(layer, index)))) : null;
 
     private Func<Layer, int, SKMatrix?>? _passRampPreview;
 
@@ -250,7 +250,7 @@ public partial class MainViewModel
 
     /// <summary>The far ghosts' matrix: the settled box's share, or no move before the first pause.</summary>
     private SKMatrix? RampSettledPreviewAt(Layer layer, int index) =>
-        _rampSettledBox is { } settled ? MatrixOf(settled.At(RampShareAt(layer, index))) : SKMatrix.Identity;
+        _rampSettledBox is { } settled ? OnSurface(MatrixOf(settled.At(RampShareAt(layer, index)))) : SKMatrix.Identity;
 
     private Func<Layer, int, SKMatrix?>? _passRampSettledPreview;
 
@@ -291,7 +291,8 @@ public partial class MainViewModel
             if (_rampSettledBefore is { } sb) region.Union(MatrixOf(sb.At(share)).MapRect(bounds));
         }
         region.Inflate(2, 2);
-        return SKRectI.Ceiling(region);
+        // Worked out where the boxes are, in stroke coordinates; repainted on the surface (B516).
+        return OnSurface(SKRectI.Ceiling(region));
     }
 
     private void SayRampAtPlayhead()
