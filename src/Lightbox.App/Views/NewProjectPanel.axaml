@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Lightbox.App.Controls"
              x:Class="Lightbox.App.Views.NewProjectPanel">
 
   <!-- The fields of File → New project, shared by the dialog and the start screen. -->
@@ -7,7 +8,7 @@
 
     <DockPanel>
       <TextBlock Text="Name" Width="{StaticResource SizeDialogLabel}" VerticalAlignment="Center" />
-      <TextBox x:Name="NameBox" Text="Project" />
+      <TextBox x:Name="NameBox" controls:NameEntry.SelectOnShow="True" Text="Project" />
     </DockPanel>
 
     <!--

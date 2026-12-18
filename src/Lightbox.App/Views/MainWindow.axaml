@@ -2817,7 +2817,7 @@
                                      ToolTip.Tip="Double-click to rename"
                                      VerticalAlignment="Center" FontSize="{StaticResource TypeDense}" />
                           <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                   IsVisible="{Binding IsRenaming}" VerticalAlignment="Center"
+                                   IsVisible="{Binding IsRenaming}" controls:NameEntry.SelectOnShow="True" VerticalAlignment="Center"
                                    FontSize="{StaticResource TypeDense}" LostFocus="OnProjectNameLostFocus"
                                    KeyDown="OnProjectNameKeyDown" />
                         </Panel>
@@ -2958,7 +2958,7 @@
                                        Background="Transparent" VerticalAlignment="Center"
                                        DoubleTapped="OnGroupNameDoubleTapped" ToolTip.Tip="Double-click to rename" />
                             <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                     IsVisible="{Binding IsRenaming}" VerticalAlignment="Center"
+                                     IsVisible="{Binding IsRenaming}" controls:NameEntry.SelectOnShow="True" VerticalAlignment="Center"
                                      LostFocus="OnGroupNameLostFocus" KeyDown="OnGroupNameKeyDown" />
                           </Panel>
                         </DockPanel>
@@ -3169,7 +3169,7 @@
                                        DoubleTapped="OnLayerNameDoubleTapped"
                                        ToolTip.Tip="Double-click to rename" />
                             <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                     IsVisible="{Binding IsRenaming}" VerticalAlignment="Center"
+                                     IsVisible="{Binding IsRenaming}" controls:NameEntry.SelectOnShow="True" VerticalAlignment="Center"
                                      LostFocus="OnLayerNameLostFocus" KeyDown="OnLayerNameKeyDown" />
                           </Panel>
                         </DockPanel>
@@ -3764,7 +3764,7 @@
                           <TextBlock Text="{Binding Name}" FontSize="{StaticResource TypeDense}" VerticalAlignment="Center"
                                      IsVisible="{Binding !IsRenaming}" DoubleTapped="OnPaletteNameDoubleTapped" ToolTip.Tip="Double-click to rename" ToolTip.ServiceEnabled="{Binding IsDraggable}" />
                           <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" FontSize="{StaticResource TypeDense}" MinWidth="90"
-                                   IsVisible="{Binding IsRenaming}" PropertyChanged="OnPaletteNameBoxChanged"
+                                   IsVisible="{Binding IsRenaming}" controls:NameEntry.SelectOnShow="True"
                                    LostFocus="OnPaletteNameCommitted" KeyDown="OnPaletteNameKey" />
                         </StackPanel>
                       </Border>
@@ -4318,7 +4318,7 @@
                           </ContextMenu></Button.ContextMenu>
                         </Button>
                         <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                 IsVisible="{Binding IsRenaming}" VerticalAlignment="Center"
+                                 IsVisible="{Binding IsRenaming}" controls:NameEntry.SelectOnShow="True" VerticalAlignment="Center"
                                  LostFocus="OnLayerNameLostFocus" KeyDown="OnLayerNameKeyDown" />
                       </Panel>
                       <!-- The row's cels, drawn (Q282): one control and one menu per

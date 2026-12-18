@@ -238,7 +238,10 @@ Interiors* becomes `act-2-interiors`. What you typed is what the panel shows.
 
 **Everything asks for a name before it exists.** Nothing arrives as *Untitled
 (3)* to be corrected later — the box is prefilled with what it would have been
-called, so Enter is the fast path and typing is the considered one. Cancel and
+called, so Enter is the fast path and typing is the considered one. The offered
+name is **selected when the box opens**, so typing replaces it without clearing
+it first — and the same is true of every rename box in the app: layers, layer
+folders, palettes, project rows, version labels, timeline markers. Cancel and
 nothing is created.
 
 **The name starts from where it is going.** Make a document inside *Knight* and

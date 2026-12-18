@@ -19,6 +19,7 @@ internal static class SaveVersionPrompt
     public static async Task<Answer?> ShowAsync(Window owner, string resourceName, string suggestedLabel)
     {
         var labelBox = new TextBox { Text = suggestedLabel, PlaceholderText = "Label" };
+        Controls.NameEntry.SetSelectOnShow(labelBox, true);
         var notesBox = new TextBox
         {
             PlaceholderText = "Notes (optional)",
@@ -74,9 +75,6 @@ internal static class SaveVersionPrompt
                 },
             },
         };
-        labelBox.Focus();
-        // B107: the caret continues the offered label rather than fronting it.
-        labelBox.CaretIndex = labelBox.Text?.Length ?? 0;
         await dialog.ShowDialog(owner);
         return answer;
     }

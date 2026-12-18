@@ -30,16 +30,8 @@ public partial class MainWindow
     private void OnLayerNameDoubleTapped(object? sender, TappedEventArgs e)
     {
         if ((sender as Control)?.DataContext is not LayerRow row) return;
+        // The box focuses and selects the name itself (NameEntry.SelectOnShow).
         row.IsRenaming = true;
-        if ((sender as Control)?.Parent is Panel panel)
-        {
-            var box = panel.Children.OfType<TextBox>().FirstOrDefault();
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                box?.Focus();
-                box?.SelectAll();
-            });
-        }
         e.Handled = true;
     }
 
@@ -60,15 +52,6 @@ public partial class MainWindow
     {
         if ((sender as Control)?.DataContext is not GroupRow row) return;
         row.IsRenaming = true;
-        if ((sender as Control)?.Parent is Panel panel)
-        {
-            var box = panel.Children.OfType<TextBox>().FirstOrDefault();
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                box?.Focus();
-                box?.SelectAll();
-            });
-        }
         e.Handled = true;
     }
 

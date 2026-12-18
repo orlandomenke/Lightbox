@@ -751,22 +751,6 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    /// <summary>
-    /// The box takes the caret the moment it appears, whatever asked for it —
-    /// the menu, a double-click, or a new folder that wants its name.
-    /// </summary>
-    private void OnPaletteNameBoxChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
-    {
-        if (e.Property != IsVisibleProperty || sender is not TextBox { IsVisible: true } box) return;
-        // Deferred: the menu's Rename runs while its flyout is closing, and the
-        // flyout hands focus back as it goes — after a focus taken here.
-        Dispatcher.Post(() =>
-        {
-            box.Focus();
-            box.SelectAll();
-        });
-    }
-
     /// <remarks>
     /// The box's text is bound with <c>UpdateSourceTrigger=LostFocus</c>, as
     /// every other rename box here is: a name is one edit, not one per letter
