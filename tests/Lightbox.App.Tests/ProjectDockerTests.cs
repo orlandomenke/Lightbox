@@ -808,12 +808,12 @@ public sealed class ProjectDockerTests(ITestOutputHelper output) : BrushStateIso
         File.Delete(path!);
         vm.ProjectDocker.Refresh();
 
-        var after = vm.ProjectDocker.Rows.First(r => r.Animation is not null);
-        Assert.True(
-            after.Missing,
-            "the docker still presents a document whose file has been deleted as though it were there");
-        Assert.True(vm.ProjectDocker.HasMissing);
-        Assert.Equal(1, vm.ProjectDocker.MissingCount);
+        // Q322 (2026-12-18) moved this on from B61's answer: a file deleted on
+        // disk while the project is open leaves the project, rather than staying
+        // as a row flagged missing.
+        Assert.DoesNotContain(vm.ProjectDocker.Rows, r => r.Animation?.Id == row.Animation!.Id);
+        Assert.False(vm.ProjectDocker.HasMissing);
+        Assert.Contains("removed", vm.ProjectDocker.Status);
     }
 
     /// <summary>
@@ -830,7 +830,11 @@ public sealed class ProjectDockerTests(ITestOutputHelper output) : BrushStateIso
 
         var row = vm.ProjectDocker.Rows.First(r => r.Animation is not null);
         var path = vm.ProjectDocker.PathOf(row)!;
+        // Gone while the project was closed: since Q322 a deletion seen while
+        // it is open takes the row out, so the flag is about what went missing
+        // unwatched.
         File.Delete(path);
+        vm.OpenProject(_root);
         vm.ProjectDocker.Refresh();
         Assert.True(vm.ProjectDocker.HasMissing);
 
@@ -998,12 +1002,15 @@ public sealed class ProjectDockerTests(ITestOutputHelper output) : BrushStateIso
 
         File.Delete(path);
 
-        var noticed = Drain(watcher, until: () => vm.ProjectDocker.HasMissing, TimeSpan.FromSeconds(5));
+        // Q322: the deletion now takes the row out rather than flagging it.
+        var id = row.Animation!.Id;
+        var noticed = Drain(
+            watcher, until: () => vm.ProjectDocker.Rows.All(r => r.Animation?.Id != id), TimeSpan.FromSeconds(5));
         Assert.True(
             noticed,
             "five seconds after a file was deleted from the project folder the docker still presented it "
             + "as though it were there — no filesystem event reached the watcher, which is B61 exactly");
-        Assert.Equal(1, vm.ProjectDocker.MissingCount);
+        Assert.Equal(0, vm.ProjectDocker.MissingCount);
     }
 
     /// <summary>
@@ -1118,9 +1125,10 @@ public sealed class ProjectDockerTests(ITestOutputHelper output) : BrushStateIso
         File.Delete(path);
         vm.ProjectDocker.RefreshFromDiskCommand.Execute(null);
 
-        // Says the number, because "refreshed" with nothing else to show is
-        // indistinguishable from a button wired to nothing.
-        Assert.Contains("1 item is not on disk", vm.ProjectDocker.Status);
+        // Says what it did, because "refreshed" with nothing else to show is
+        // indistinguishable from a button wired to nothing. Since Q322 a file
+        // deleted while the project is open leaves it, and the sentence names it.
+        Assert.Contains("Changed on disk — removed", vm.ProjectDocker.Status);
     }
 
     /// <summary>

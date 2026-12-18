@@ -146,6 +146,11 @@ public sealed class UnsavedDocumentTests(ITestOutputHelper output) : BrushStateI
 
         var made = Assert.Single(docker.Project!.Manifest.Documents, d => d.Name == "Colour test");
         File.Delete(Path.Combine(_root, made.Path.Replace('/', Path.DirectorySeparatorChar)));
+        // Deleted while the project was closed: Q322 takes a deletion seen
+        // while it is open out of the project, so "missing" is now about this.
+        var reopened = Vm();
+        reopened.OpenProject(_root);
+        docker = reopened.ProjectDocker;
         docker.Refresh();
 
         var row = Row(docker, "Colour test");
@@ -345,8 +350,11 @@ public sealed class UnsavedDocumentTests(ITestOutputHelper output) : BrushStateI
         vm.CloseTab(Assert.Single(vm.Tabs, t => t.Title == "Rooftop"));
 
         Assert.Contains(docker.Rows, r => r.Name == "Rooftop");
+        // Q322 (2026-12-18): a file deleted while the project is open leaves
+        // it at the next look, rather than staying flagged — the close did not
+        // take the row, the disk did.
         docker.Refresh();
-        Assert.True(Row(docker, "Rooftop").Missing);
+        Assert.DoesNotContain(docker.Rows, r => r.Name == "Rooftop");
     }
 
     /// <summary>

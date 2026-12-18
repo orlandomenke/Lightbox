@@ -35,6 +35,22 @@ public sealed class ProjectFolder
     public string? ParentId { get; set; }
 
     /// <summary>
+    /// The directory's own name on disk, when it is not <see cref="Name"/>
+    /// slugged — absent for every folder Lightbox made.
+    /// </summary>
+    /// <remarks>
+    /// <b>Q322.</b> A folder made in a file manager keeps the directory it was
+    /// made as. The sync used to rename <c>My Walks</c> to <c>my-walks</c> so the
+    /// path could be derived, and did it while Explorer's "New folder" was still
+    /// being named, so the artist's own rename failed. Recording the name instead
+    /// means Lightbox never renames an artist's directory, and a directory called
+    /// <c>_references</c> stays itself rather than landing on Lightbox's
+    /// <c>references</c>. Renaming the folder inside Lightbox clears it, and the
+    /// directory takes the slug again (<see cref="ProjectIo.RenameFolder"/>).
+    /// </remarks>
+    public string? Directory { get; set; }
+
+    /// <summary>
     /// The glyph the artist chose for this folder, or null for the default.
     /// </summary>
     /// <remarks>
@@ -306,7 +322,10 @@ public static class ProjectFolders
     /// project already goes through.
     /// </remarks>
     public static string PathOf(ProjectManifest manifest, ProjectFolder folder) =>
-        string.Join('/', AncestryOf(manifest, folder).Select(f => ProjectIo.Slug(f.Name)));
+        string.Join('/', AncestryOf(manifest, folder).Select(LeafOf));
+
+    /// <summary>The folder's own directory name: the one it was made as on disk, or its name slugged.</summary>
+    public static string LeafOf(ProjectFolder folder) => folder.Directory ?? ProjectIo.Slug(folder.Name);
 
     /// <summary>The documents filed directly in this folder, or at the root when null.</summary>
     /// <remarks>

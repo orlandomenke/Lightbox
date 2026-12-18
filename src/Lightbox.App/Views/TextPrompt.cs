@@ -8,7 +8,7 @@ namespace Lightbox.App.Views;
 /// <remarks>
 /// Extracted from <c>MainWindow.PromptForText</c> when the project window
 /// started creating documents and folders too — two copies of this dialog is
-/// two chances for the B107 caret rule below to hold in one and not the other.
+/// two chances for the name-entry rule (<see cref="Controls.NameEntry"/>, B107's stem included) to hold in one and not the other.
 /// Returns null when the user cancels, which is not the same as an empty
 /// string, and the callers rely on the difference.
 /// </remarks>
@@ -17,6 +17,9 @@ internal static class TextPrompt
     public static async Task<string?> ShowAsync(Window owner, string title, string label, string initial)
     {
         var box = new TextBox { Text = initial, PlaceholderText = label };
+        // Focus, and the offer selected so typing replaces it — except a
+        // folder stem ("Knight - "), which B107 has typing continue.
+        Controls.NameEntry.SetSelectOnShow(box, true);
         string? answer = null;
 
         var dialog = new Window
@@ -53,12 +56,6 @@ internal static class TextPrompt
                 },
             },
         };
-        box.Focus();
-        // B107. The caret goes after what is already there rather than to the
-        // front of it. The box is prefilled with a derived stem — "Knight - "
-        // — and typing has to continue it; a caret at index 0 would put the
-        // artist's word in front of the name they were offered.
-        box.CaretIndex = box.Text?.Length ?? 0;
         await dialog.ShowDialog(owner);
         return answer;
     }

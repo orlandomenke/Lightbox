@@ -3716,6 +3716,11 @@ test reopens the bug.
   - What replaces it is `TheRetiredEightPointZeroRuntimeHasNotComeBack`, asserting the other direction: a stray `8.0.x` re-added to a solution with no `net8.0` assembly anywhere installs a runtime nothing runs on. It compares against the workflow with **comments stripped**, because the comment explaining the removal necessarily names the removed version and a raw-text search finds the explanation and reports it as the thing it is explaining. Cost: S
   - P2 because it blocks work rather than corrupting art, and today it blocks it only for someone setting up a fresh Linux environment — which is exactly what `.devcontainer` exists for, and exactly the person least able to diagnose a missing-framework error in an unfamiliar repo. See `docs/DESIGN-net10-upgrade.md`.
 
+- [x] **B513** `P3` `project` A document started from a template skips the name question and the folder's stem `evidence: TemplateUiTests, NewFromTemplateInAFolderIsOfferedTheFoldersStem, CancellingTheNameMakesNothingFromTheTemplate, ATemplateMadeOnAFolderIsOfferedTheFoldersStem`
+  - Reported 2026-12-18: "When creating a new file inside a folder, the name prompt pops up with a prefix named after the folder. When selecting a template it does not."
+  - **Cause:** two creation paths outside the rule. File ▸ New from template asked nothing at all and named the copy *template copy*, so it skipped B65's ask-first as well as B107's stem; the project window's New template… asked, but always offered `Template`.
+  - **Fix:** `NewFromTemplateAsync` asks through the docker's `AskName` with `SuggestedNameFromTemplate` — the folder's stem inside a folder, *template copy* outside one — and cancelling makes nothing. `CreateTemplateAsync` offers the stem on a folder row.
+
 - [x] **B211** `P3` `project` `bugs.py new -p P3` is read as an empty priority, so the space-separated form of every flag is refused `evidence: SpaceSeparatedFlagsAreAccepted`
 
 - [x] **B210** `P3` `project` `ratchets.py remeasure` swallows the blank line after the budget, so a re-measured entry loses its formatting `evidence: RemeasureKeepsTheEntryReadable`
@@ -4929,6 +4934,11 @@ test reopens the bug.
   - Cause: `MainViewModel.HasProject` forwards to `ProjectDocker.HasProject` and so has no notification of its own. The relay it depended on was the docker's *change callback*, which fires when the docker edits the project — and adopting one is not an edit.
   - Fix: relay `ProjectViewModel.PropertyChanged` for `HasProject` directly.
   - Reported from a build. Cost: S
+
+- [x] **B512** `P3` `ui` A name box opens with its offer unselected, so typing adds to it instead of replacing it `evidence: NameEntryTests, EveryRenameBoxInTheUiSelectsItsName, AnInlineRenameBoxSelectsTheNameEachTimeItOpens`
+  - Reported 2026-12-18: "When creating a folder or document and it shows the name pop up. Make sure the default text is pre-selected so we can directly overwrite the name." Asked to hold app-wide.
+  - **Cause:** no shared rule. `TextPrompt` put the caret at the end (B107, so a folder stem could be continued) and that rule was applied to every offer; the project rows' and project window's inline rename boxes never took focus at all; the layer docker and the palette each had their own hand-rolled focus-and-select, so the menu rename of a layer got neither.
+  - **Fix:** `NameEntry.SelectOnShow`, one attached behaviour: focus on show, the offer selected so typing replaces it. A folder stem (`Knight - `) is the one exception B107 keeps: nothing selected, caret after it. On every inline rename box (a test reads every `.axaml` and fails on one without it), `TextPrompt`, the version label, the timeline marker label and the New document / project / game clip name boxes; the two hand-rolled copies are gone.
 
 - [x] **B501** `P3` `ui` A front tab pulled from its group and dropped at a neighbour's far edge lands one slot early `evidence: ATabPulledFromItsGroupLandsWhereItWasDroppedNotOneSlotEarly`
   - Found 2026-10-23 by an adversary review of the B500 fix (`fix/ui/left-dock-targets`). `DockZones.Beside` takes one off the insert index when the dragged panel already has a slot earlier on the same side, because lifting it out closes that slot and everything after it moves up. That is only true when the panel was alone in its slot. `DockLayout.Dock` lifts a front tab out of a multi-tab group and the group stays, so nothing moves up and the panel lands one slot before where the preview showed it. Only a front tab hits this: tabs behind are not in the slot list at all.
