@@ -91,12 +91,14 @@ public sealed class DiskBaseline
 /// <para>
 /// <b>A fixed point.</b> The watcher fires on Lightbox's own writes, so after
 /// one sync another changes nothing and neither does the save that follows.
-/// That is why a folder made on disk as <c>My Walks</c> has its directory
-/// renamed to <c>my-walks</c>: a project's directories are its folders' names
-/// slugged (<see cref="ProjectFolders.PathOf"/>), and leaving it would have the
-/// next save make a second directory and move the files into it. A directory
-/// that cannot take that name — it is one of Lightbox's own, it is taken, the
-/// rename is refused — is left as it is and not imported.
+/// That is why a folder made on disk as <c>My Walks</c> records that name
+/// (<see cref="ProjectFolder.Directory"/>): a project's directories are
+/// otherwise its folders' names slugged, and the next save would make a second
+/// directory and move the files into it. <b>Lightbox never renames a directory
+/// the artist made.</b> It did at first, and the owner chose this instead
+/// (Q322): the rename raced Explorer's "New folder" while it was still being
+/// named, and a directory such as <c>_references</c> slugged onto Lightbox's
+/// own <c>references</c>.
 /// </para>
 /// </remarks>
 public static class ProjectDiskSync
@@ -148,66 +150,35 @@ public static class ProjectDiskSync
             .Where(f => scan.IsGone(ProjectFolders.PathOf(manifest, f), seen, isFile: false))
             .ToList();
 
-        // A directory renamed to its convention takes everything below it
-        // along, so paths listed before the rename are read through it.
-        var renamed = new List<(string From, string To)>();
-        string Current(string path)
+        foreach (var dir in scan.Directories.OrderBy(Depth).ToList())
         {
-            foreach (var (from, to) in renamed)
-            {
-                if (Paths.Equals(path, from)) path = to;
-                else if (path.StartsWith(from + "/", StringComparison.OrdinalIgnoreCase)) path = to + path[from.Length..];
-            }
-            return path;
-        }
-        // Give a directory the name its folder derives. False, changing
-        // nothing, when it cannot be had.
-        bool Conformed(string dir, string wanted)
-        {
-            if (!CanTake(project, dir, wanted)) return false;
-            if (!Paths.Equals(Conform(project, dir, wanted), wanted)) return false;
-            if (dir != wanted) renamed.Add((dir, wanted));
-            return true;
-        }
-
-        foreach (var listed in scan.Directories.OrderBy(Depth).ToList())
-        {
-            if (seen.Contains(listed)) continue;                       // not new: nothing to take in
-            var dir = Current(listed);
+            if (seen.Contains(dir)) continue;                          // not new: nothing to take in
             if (FolderAt(manifest, dir, out _)) continue;             // explained (or explained since)
             if (!FolderAt(manifest, Parent(dir), out var parent)) continue;   // under something not ours
             var leaf = Leaf(dir);
 
-            var match = Unique(missingFolders.Where(f => ProjectIo.Slug(f.Name) == ProjectIo.Slug(leaf)))
+            var match = Unique(missingFolders.Where(f => Paths.Equals(ProjectFolders.LeafOf(f), leaf)))
+                ?? Unique(missingFolders.Where(f => ProjectIo.Slug(f.Name) == ProjectIo.Slug(leaf)))
                 ?? Unique(missingFolders.Where(f =>
                     f.ParentId == parent?.Id && HoldsTheSameFiles(project, f, dir)));
             if (match is not null)
             {
                 var was = ProjectFolders.PathOf(manifest, match);
-                var (oldParent, oldName) = (match.ParentId, match.Name);
-                match.ParentId = parent?.Id;
-                if (ProjectIo.Slug(match.Name) != ProjectIo.Slug(leaf)) match.Name = leaf;
-                var now = ProjectFolders.PathOf(manifest, match);
-                if (!Conformed(dir, now))
-                {
-                    (match.ParentId, match.Name) = (oldParent, oldName);
-                    continue;
-                }
                 missingFolders.Remove(match);
-                ProjectIo.RepathUnder(manifest, was, now);
+                match.ParentId = parent?.Id;
+                // Renamed on disk: the row takes the new name, unless the old
+                // one still reads as the same word.
+                if (ProjectIo.Slug(match.Name) != ProjectIo.Slug(leaf)) match.Name = leaf;
+                match.Directory = KeptDirectory(match.Name, leaf);
+                ProjectIo.RepathUnder(manifest, was, dir);
                 foldersMoved.Add(match);
                 continue;
             }
 
             var added = ProjectFolders.Add(manifest, leaf, parent);
-            if (!Conformed(dir, ProjectFolders.PathOf(manifest, added)))
-            {
-                ProjectFolders.Remove(manifest, added);
-                continue;
-            }
+            added.Directory = KeptDirectory(added.Name, leaf);
             foldersAdded.Add(added);
         }
-
         // ---- documents: moved first, then new, then gone -------------------
         var recorded = manifest.Documents.Select(d => d.Path)
             .Concat((manifest.Sheets ?? []).Select(s => s.Path))
@@ -219,14 +190,13 @@ public static class ProjectDiskSync
             .Where(d => d.Path.Length > 0 && scan.IsGone(d.Path, seen, isFile: true))
             .ToList();
 
-        // New: not recorded, and not seen — judged by where it was found, then
-        // read through the renames above. A file seen and not recorded was
+        // New: not recorded, and not seen. A file seen and not recorded was
         // removed from the project and kept on disk, and stays out.
         var arrived = new List<(string File, ProjectFolder? Folder)>();
         foreach (var listed in scan.Files)
         {
             if (seen.Contains(listed)) continue;
-            var file = Current(listed);
+            var file = listed;
             if (recorded.Contains(file)) continue;
             var dir = Parent(file);
             ProjectFolder? folder = null;
@@ -431,43 +401,12 @@ public static class ProjectDiskSync
     }
 
     /// <summary>
-    /// Whether a directory can be given the path its folder derives: not one of
-    /// Lightbox's own (<c>_references</c> slugs to <c>references</c>), and not
-    /// taken by something else already there.
+    /// What to record as the folder's directory: nothing when it is the name
+    /// slugged, as every folder Lightbox makes is, and the directory as it is
+    /// otherwise — Lightbox never renames a directory the artist made (Q322).
     /// </summary>
-    /// <remarks>
-    /// The sensitivity review, 2026-12-18: a folder made as <c>Unassigned
-    /// Documents</c> slugged onto Lightbox's store of loose drawings, and its
-    /// row — empty to look at — could delete every one of them without a prompt.
-    /// </remarks>
-    private static bool CanTake(Project project, string dir, string wanted)
-    {
-        if (!IsArtists(wanted)) return false;
-        if (Paths.Equals(dir, wanted)) return true;
-        if (ProjectIo.ResolveInProject(project, wanted) is not { } full) return false;
-        return !Directory.Exists(full) && !File.Exists(full);
-    }
-
-    /// <summary>
-    /// Rename a directory to the path its folder derives, so the next save has
-    /// nothing to fix. Returns the path the folder's contents are now under.
-    /// </summary>
-    private static string Conform(Project project, string dir, string wanted)
-    {
-        if (dir == wanted) return wanted;
-        if (Paths.Equals(dir, wanted))
-        {
-            // Case only: on Windows and macOS a direct rename is a no-op, so
-            // it goes through a temporary name — and comes back if the second
-            // step is refused, rather than stranding the contents under it.
-            var temp = $"{wanted}.renaming-{Guid.NewGuid():N}";
-            if (!ProjectIo.MoveInProject(project, dir, temp)) return dir;
-            if (ProjectIo.MoveInProject(project, temp, wanted)) return wanted;
-            return ProjectIo.MoveInProject(project, temp, dir) ? dir : temp;
-        }
-        return ProjectIo.MoveInProject(project, dir, wanted) ? wanted : dir;
-    }
-
+    private static string? KeptDirectory(string name, string leaf) =>
+        ProjectIo.Slug(name) == leaf ? null : leaf;
     /// <summary>
     /// The drawing in a file that appeared, or null when it is not one — or not
     /// one yet, still being copied in. Never throws: any file can appear in a

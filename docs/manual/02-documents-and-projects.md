@@ -495,16 +495,15 @@ open.** The docker and the project window both catch up within a moment:
 
 | On disk | In the project |
 | --- | --- |
-| Make a folder | A folder row appears where you made it. Its directory takes the project's spelling — *My Walks* is kept as the name and the directory becomes `my-walks` — so the next save does not make a second one. |
+| Make a folder | A folder row appears where you made it, named as you named it. **Lightbox never renames a directory you made** — so naming Explorer's *New folder* straight after making it works, and *My Walks* stays *My Walks* on disk. Rename the folder inside Lightbox and its directory takes Lightbox's spelling (`walks`) from then on. |
 | Drop in a `.lightbox.json` drawing | It joins the project, filed in the folder you put it in. Other files are left alone: the project has no row for an image or a text file. |
 | Delete a folder or a drawing | It leaves the project, with everything that was inside it. **A drawing open in a tab stays open**, as a document never saved — closing it asks, and Save asks where — because the tab now holds the only copy. |
 | Move or rename a folder or a drawing | The same row follows it, keeping its status, notes and history, and an open tab saves to where it went. A move Lightbox cannot tell apart from a delete and an add (two files of the same name gone at once) becomes exactly that, which loses nothing on disk. |
 
 The status line says what it took in. Lightbox's own folders — `palettes`,
 `.autosave` and the rest — and anything hidden are never read this way, and
-neither is a folder whose name would turn into one of theirs (`_references`
-becomes `references`) or into a directory already there: it is left exactly as
-it is, outside the project. **Deleting a folder counts every file in it**, not
+a folder you name like one of theirs (`_references`) stays your own directory,
+never theirs. **Deleting a folder counts every file in it**, not
 only the drawings the project lists, so a folder of reference images asks
 first and says how many will go. Changes
 made while the project was **closed** are not taken in: a drawing deleted then

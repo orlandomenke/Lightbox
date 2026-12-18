@@ -63,12 +63,13 @@ public sealed class ProjectDiskSyncTests : IDisposable
     }
 
     /// <summary>
-    /// A project's directories are its folders' names slugged, so a folder made
-    /// as "My Walks" is renamed to match — otherwise the next save makes a
-    /// second directory and moves the files into it behind the artist's back.
+    /// A folder made on disk keeps its directory as it was made (Q322) — a
+    /// rename to the slug raced Explorer's "New folder" while it was still
+    /// being named — and the project records it, so the next save does not make
+    /// a second directory.
     /// </summary>
     [Fact]
-    public void AFolderMadeOnDiskKeepsItsNameAndItsDirectoryFollowsTheConvention()
+    public void AFolderMadeOnDiskKeepsItsDirectoryAsItWasMade()
     {
         var (project, _, _, _) = Saved();
         Directory.CreateDirectory(Disk("My Walks"));
@@ -77,8 +78,9 @@ public sealed class ProjectDiskSyncTests : IDisposable
         ProjectDiskSync.Sync(project, _seen);
 
         var folder = Assert.Single(project.Manifest.Folders!, f => f.Name == "My Walks");
-        Assert.Equal("my-walks", ProjectFolders.PathOf(project.Manifest, folder));
-        Assert.True(Directory.Exists(Disk("my-walks")));
+        Assert.Equal("My Walks", folder.Directory);
+        Assert.Equal("My Walks", ProjectFolders.PathOf(project.Manifest, folder));
+        Assert.False(Directory.Exists(Disk("my-walks")), "the artist's directory was renamed");
         var stride = Assert.Single(project.Manifest.Documents, d => d.Name == "stride");
         Assert.Equal(folder.Id, stride.FolderId);
         Assert.True(File.Exists(project.PathOf(stride)));
@@ -259,29 +261,34 @@ public sealed class ProjectDiskSyncTests : IDisposable
 
     /// <summary>
     /// <c>_references</c> slugs to <c>references</c>, one of Lightbox's own
-    /// directories — a row standing for it looked empty and deleted it whole.
+    /// directories. A row standing for that looked empty and deleted it whole
+    /// (the sensitivity review); kept as itself, it stands for itself.
     /// </summary>
     [Theory]
     [InlineData("_references")]
     [InlineData("Unassigned Documents")]
     [InlineData("-palettes-")]
-    public void AFolderWhoseNameWouldLandOnLightboxsOwnIsNotImported(string name)
+    public void AFolderNamedLikeOneOfLightboxsOwnStandsForItself(string name)
     {
         var (project, _, _, _) = Saved();
+        var ownBefore = Directory.Exists(Disk(ProjectIo.Slug(name)));
         Directory.CreateDirectory(Disk(name));
 
         var report = ProjectDiskSync.Sync(project, _seen);
+        ProjectIo.Save(project);
 
-        Assert.Empty(report.FoldersAdded);
-        Assert.True(Directory.Exists(Disk(name)), "the artist's directory was moved into Lightbox's");
+        var folder = Assert.Single(report.FoldersAdded);
+        Assert.Equal(name, ProjectFolders.PathOf(project.Manifest, folder));
+        Assert.True(Directory.Exists(Disk(name)));
+        Assert.Equal(ownBefore, Directory.Exists(Disk(ProjectIo.Slug(name))));
     }
 
     /// <summary>
-    /// "My Walks" cannot become "my-walks" while something else is there: the
-    /// row would have stood for the other directory and its contents.
+    /// "My Walks" beside an unrelated "my-walks": the row stands for its own
+    /// directory, never for the other one and its contents.
     /// </summary>
     [Fact]
-    public void AFolderWhoseNameIsTakenOnDiskIsNotImported()
+    public void AFolderBesideOneOfTheSameSlugStandsForItsOwnDirectory()
     {
         var project = ProjectIo.Create("Production", _root);
         Directory.CreateDirectory(Disk("my-walks"));
@@ -292,8 +299,63 @@ public sealed class ProjectDiskSyncTests : IDisposable
 
         var report = ProjectDiskSync.Sync(project, _seen);
 
-        Assert.DoesNotContain(report.FoldersAdded, f => f.Name == "My Walks");
-        Assert.True(Directory.Exists(Disk("My Walks")));
+        var folder = Assert.Single(report.FoldersAdded);
+        Assert.Equal("My Walks", ProjectFolders.PathOf(project.Manifest, folder));
+        Assert.Equal(0, ProjectIo.UnlistedFilesUnder(project, folder));
+    }
+
+    /// <summary>
+    /// The kept directory is the optional half of Q322: a folder Lightbox made
+    /// writes no <c>directory</c> key.
+    /// </summary>
+    [Fact]
+    public void AFolderLightboxMadeWritesNoDirectoryKey()
+    {
+        var (project, _, _, _) = Saved();
+        var json = System.Text.Json.JsonSerializer.Serialize(project.Manifest, Lightbox.Core.Serialization.DocJson.Options);
+        Assert.DoesNotContain("\"directory\"", json);
+    }
+
+    /// <summary>
+    /// Renaming the folder inside Lightbox is Lightbox naming the directory:
+    /// the kept name gives way to the slug, and the drawings move with it.
+    /// </summary>
+    [Fact]
+    public void RenamingAKeptFolderInLightboxGivesTheDirectoryItsSlug()
+    {
+        var (project, _, _, _) = Saved();
+        Directory.CreateDirectory(Disk("New folder"));
+        WriteDocument(Disk("New folder/run.lightbox.json"));
+        ProjectDiskSync.Sync(project, _seen);
+        var folder = Assert.Single(project.Manifest.Folders!, f => f.Name == "New folder");
+        var run = Assert.Single(project.Manifest.Documents, d => d.Name == "run");
+
+        Assert.Equal(ProjectIo.RenameOutcome.Renamed, ProjectIo.RenameFolder(project, folder, "Walks"));
+
+        Assert.Null(folder.Directory);
+        Assert.True(Directory.Exists(Disk("walks")));
+        Assert.False(Directory.Exists(Disk("New folder")));
+        Assert.Equal("walks/run.lightbox.json", run.Path);
+        Assert.True(File.Exists(project.PathOf(run)));
+    }
+
+    /// <summary>
+    /// The race the rename lost: Explorer makes "New folder", the sync takes it
+    /// in, and the artist then names it. The directory is still theirs to rename.
+    /// </summary>
+    [Fact]
+    public void ANewFolderRenamedInExplorerAfterTheSyncIsFollowed()
+    {
+        var (project, _, _, _) = Saved();
+        Directory.CreateDirectory(Disk("New folder"));
+        ProjectDiskSync.Sync(project, _seen);
+        Assert.True(Directory.Exists(Disk("New folder")), "the sync renamed it out from under Explorer");
+
+        Directory.Move(Disk("New folder"), Disk("Backgrounds"));
+        ProjectDiskSync.Sync(project, _seen);
+
+        Assert.Contains(project.Manifest.Folders!, f => f.Name == "Backgrounds");
+        Assert.DoesNotContain(project.Manifest.Folders!, f => f.Name == "New folder");
     }
 
     /// <summary>
@@ -388,8 +450,9 @@ public sealed class ProjectDiskSyncTests : IDisposable
 
         Assert.False(again.Changed);
         Assert.False(afterSave.Changed);
-        Assert.True(File.Exists(Disk("my-walks/stride.lightbox.json")));
-        Assert.True(Directory.Exists(Disk("my-walks/fast")));
+        Assert.True(File.Exists(Disk("My Walks/stride.lightbox.json")));
+        Assert.True(Directory.Exists(Disk("My Walks/Fast")));
+        Assert.False(Directory.Exists(Disk("my-walks")), "the save made a second directory");
     }
 
     [Fact]

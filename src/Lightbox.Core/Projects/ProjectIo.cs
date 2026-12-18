@@ -1184,13 +1184,18 @@ public static class ProjectIo
     public static RenameOutcome RenameFolder(Project project, ProjectFolder folder, string name)
     {
         var originalName = folder.Name;
+        var originalDirectory = folder.Directory;
         var was = ProjectFolders.PathOf(project.Manifest, folder);
         if (!ProjectFolders.Rename(project.Manifest, folder, name)) return RenameOutcome.NameTaken;
 
+        // Q322: a rename in Lightbox is Lightbox naming the directory, so one
+        // kept from a file manager gives way to the slug.
+        folder.Directory = null;
         var now = ProjectFolders.PathOf(project.Manifest, folder);
         if (!MoveInProject(project, was, now))
         {
             ProjectFolders.Rename(project.Manifest, folder, originalName);
+            folder.Directory = originalDirectory;
             return RenameOutcome.DiskRefused;
         }
 
@@ -1520,7 +1525,7 @@ public static class ProjectIo
         if (string.IsNullOrEmpty(project.Root) || !Directory.Exists(project.Root)) return [];
 
         var mine = ProjectFolders.ChildrenOf(project.Manifest, null)
-            .Select(f => Slug(f.Name))
+            .Select(ProjectFolders.LeafOf)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         return Directory.EnumerateDirectories(project.Root)

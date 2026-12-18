@@ -32,3 +32,15 @@ oversights:**
   then still says *not on disk*. Seeding "seen" from the whole manifest on open
   would follow them too, at the risk of treating a write that failed at the last
   save as a deletion. Worth revisiting if the owner asks for it.
+
+**Answered 2026-12-18, a third part, raised by the sensitivity review:** should
+Lightbox rename a directory the artist made? The first build renamed `My Walks`
+to `my-walks` so the path could be derived from the name — and did it while
+Explorer's *New folder* was still being named, so the artist's own rename failed;
+`_references` slugged onto Lightbox's `references`. **The owner chose to keep the
+directory name, as recommended:** a folder records it (`ProjectFolder.Directory`,
+absent unless it differs from the slug), Lightbox never renames a directory it did
+not make, and renaming the folder inside Lightbox hands the directory back to the
+slug. The alternative, waiting until a new directory stops changing and then
+renaming it, still renamed the artist's directories and could still be refused by
+a program holding one open.
