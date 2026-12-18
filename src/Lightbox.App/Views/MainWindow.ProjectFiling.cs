@@ -162,10 +162,14 @@ public partial class MainWindow
         // own. Attached once rather than per call — it is the same dialog every
         // time and re-assigning it on each click would be a subscription leak
         // waiting to be written.
-        _vm.ProjectDocker.AskName ??= (k, suggested) =>
-            PromptForText($"New {k.Label.ToLowerInvariant()}", "Name", suggested);
+        AttachProjectNamePrompt();
         return _vm.ProjectDocker.CreateAsync(kind);
     }
+
+    /// <summary>The docker's name question — every way of making a document asks it.</summary>
+    private void AttachProjectNamePrompt() =>
+        _vm.ProjectDocker.AskName ??= (k, suggested) =>
+            PromptForText($"New {k.Label.ToLowerInvariant()}", "Name", suggested);
 
     private void OnProjectOpen(object? sender, RoutedEventArgs e) =>
         _vm.ProjectDocker.OpenSelectedRowCommand.Execute(null);

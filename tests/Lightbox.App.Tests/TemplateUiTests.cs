@@ -114,6 +114,70 @@ public sealed class TemplateUiTests : BrushStateIsolated, IDisposable
         Assert.Single(vm.TemplateChoices);
     }
 
+    /// <summary>
+    /// Reported 2026-12-18: a new document in a folder is offered the folder's
+    /// stem (B107), and one made from a template was not — it arrived with no
+    /// question at all, as "<i>template</i> copy". Starting from a template is
+    /// making a document, so it asks the same question with the same offer.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task NewFromTemplateInAFolderIsOfferedTheFoldersStem()
+    {
+        var vm = Vm();
+        vm.NewProject(_root, "Knight");
+        vm.IsActiveDocumentTemplate = true;
+        var template = vm.TemplateChoices[0];
+        vm.ProjectDocker.AddItemNamed(ProjectViewModel.NewFolderItem, "Hero");
+        var offered = new List<string>();
+        vm.ProjectDocker.AskName = (_, suggested) =>
+        {
+            offered.Add(suggested);
+            return Task.FromResult<string?>($"{suggested}Run");
+        };
+
+        await vm.NewFromTemplateAsync(template);
+
+        Assert.Equal([$"Hero{ProjectViewModel.NameSeparator}"], offered);
+        var made = vm.ActiveTab!.Source!;
+        Assert.Equal("Hero - Run", made.Name);
+        Assert.Equal(vm.ProjectDocker.Project!.Manifest.Folders!.Single(f => f.Name == "Hero").Id, made.FolderId);
+        Assert.Equal(template.Id, vm.ActiveTab.Doc.TemplateId);
+    }
+
+    [AvaloniaFact]
+    public async Task CancellingTheNameMakesNothingFromTheTemplate()
+    {
+        var vm = Vm();
+        vm.NewProject(_root, "Knight");
+        vm.IsActiveDocumentTemplate = true;
+        var template = vm.TemplateChoices[0];
+        var documents = vm.ProjectDocker.Project!.Manifest.Documents.Count;
+        var tabs = vm.Tabs.Count;
+        vm.ProjectDocker.AskName = (_, _) => Task.FromResult<string?>(null);
+
+        await vm.NewFromTemplateAsync(template);
+
+        Assert.Equal(documents, vm.ProjectDocker.Project!.Manifest.Documents.Count);
+        Assert.Equal(tabs, vm.Tabs.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task OutsideAFolderTheCopyIsOfferedTheTemplatesName()
+    {
+        var vm = Vm();
+        vm.NewProject(_root, "Knight");
+        vm.IsActiveDocumentTemplate = true;
+        var template = vm.TemplateChoices[0];
+        vm.ProjectDocker.Selected = null;
+        string? offered = null;
+        vm.ProjectDocker.AskName = (_, suggested) => Task.FromResult<string?>(offered = suggested);
+
+        await vm.NewFromTemplateAsync(template);
+
+        Assert.Equal($"{template.Name} copy", offered);
+        Assert.Equal($"{template.Name} copy", vm.ActiveTab!.Source!.Name);
+    }
+
     [AvaloniaFact]
     public void EditingTheTemplateAfterwardsLeavesTheCopyAlone()
     {

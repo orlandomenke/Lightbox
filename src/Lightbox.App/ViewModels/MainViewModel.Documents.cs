@@ -310,15 +310,38 @@ public partial class MainViewModel
     public IReadOnlyList<DocumentRef> TemplateChoices =>
         ProjectDocker.Project is { } project ? Core.Projects.Templates.InProject(project) : [];
 
+    /// <summary>
+    /// Ask what to call the copy, then start it from the template — or start
+    /// nothing if the artist cancels.
+    /// </summary>
+    /// <remarks>
+    /// Starting from a template is making a document, so it asks the question
+    /// every other creation asks (B65), with the same offer: the folder's stem
+    /// inside a folder (B107), the template's name otherwise. It used to ask
+    /// nothing and arrive as "<i>template</i> copy" even inside a folder, which
+    /// is the one way of making a drawing that skipped both rules.
+    /// </remarks>
+    public async Task NewFromTemplateAsync(DocumentRef reference)
+    {
+        if (ProjectDocker.Project is null) return;
+        var suggested = ProjectDocker.SuggestedNameFromTemplate(reference);
+        var name = ProjectDocker.AskName is { } ask
+            ? await ask(ProjectViewModel.NewDocumentItem, suggested)
+            : suggested;
+        if (name is null) return;   // cancelled: nothing is written
+        NewFromTemplate(reference, name);
+    }
+
     /// <summary>Start a new document from a template — a copy, with no live link.</summary>
-    public void NewFromTemplate(DocumentRef reference)
+    /// <param name="name">What to call it; null or blank keeps "<i>template</i> copy".</param>
+    public void NewFromTemplate(DocumentRef reference, string? name = null)
     {
         if (ProjectDocker.Project is not { } project) return;
         if (ProjectIo.LoadDocument(project, reference) is not { } template) return;
 
         var copy = Core.Projects.Templates.NewFromTemplate(template, reference.Id);
-        var name = $"{reference.Name} copy";
-        var added = ProjectIo.AddDocument(project, name, copy, ProjectDocker.TargetFolder);
+        var added = ProjectIo.AddDocument(
+            project, ProjectViewModel.Named(name, $"{reference.Name} copy"), copy, ProjectDocker.TargetFolder);
 
         ProjectDocker.Adopt(project);
         ProjectDocker.MarkDirty(added);

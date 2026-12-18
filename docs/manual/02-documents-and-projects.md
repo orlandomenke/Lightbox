@@ -816,7 +816,7 @@ up the same way.
 | | |
 | --- | --- |
 | **Make one** | **File ▸ Use as template** on any open document. It does not move and does not change; it gains a flag and starts appearing in one more list. |
-| **Start from one** | **File ▸ New from template…** lists the project's templates. Pick one and you get a **copy** — yours from the first stroke. |
+| **Start from one** | **File ▸ New from template…** lists the project's templates. Pick one, name it — inside a folder the box offers the folder's name first, as for any new document — and you get a **copy**, yours from the first stroke. |
 | **Edit one** | Open it and draw. It is a document; every tool works on it. |
 | **Stop being one** | Untick the same menu item. Nothing else changes. |
 

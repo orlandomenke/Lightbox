@@ -2757,7 +2757,12 @@ public sealed partial class ProjectWindowViewModel : ObservableObject
     [RelayCommand]
     public async Task CreateTemplateAsync()
     {
-        var name = AskName is null ? "Template" : await AskName("template", "Template");
+        // A template is a document filed where it is made, so on a folder row
+        // it is offered the folder's stem, like New ▸ Document (B107).
+        var suggested = AssetTargetFolder is { } folder
+            ? $"{folder.Name}{ProjectViewModel.NameSeparator}"
+            : "Template";
+        var name = AskName is null ? suggested : await AskName("template", suggested);
         if (name is null) return;
         var doc = NewDocument?.Invoke() ?? DocumentFactory.CreateDoc();
         Templates.SetTemplate(doc, true);
