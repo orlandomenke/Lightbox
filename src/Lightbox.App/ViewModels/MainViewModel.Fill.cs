@@ -114,8 +114,9 @@ public partial class MainViewModel
     private bool SelectionContainsPoint(double x, double y)
     {
         if (_selectionContours.Count == 0) return false;
+        // The contours are surface pixels and (x, y) is a stroke coordinate (B515).
         using var path = BrushEngine.PathFromContours(_selectionContours);
-        return path.Contains((float)x, (float)y);
+        return path.Contains((float)(x - Scene.Left), (float)(y - Scene.Top));
     }
 
     /// <summary>Fill every pixel of the current selection, as one undo step.</summary>
@@ -153,6 +154,11 @@ public partial class MainViewModel
         ToolKind tool, string color, string? swatchId, string label)
     {
         if (_selectionContours.Count == 0) return null;
+        // The contours are the mask's, in surface pixels; a stroke is written
+        // in stroke coordinates. Copied as they were, a fill or a Delete on
+        // paper grown left or up landed the grown distance from the
+        // selection and was then clipped to it, leaving most of it undone (B515).
+        var contours = ToDocument(_selectionContours);
         var stroke = new Stroke
         {
             Tool = tool,
@@ -160,10 +166,8 @@ public partial class MainViewModel
             SwatchId = swatchId,
             PaletteId = swatchId is null ? null : ActivePaletteId,
             Brush = new BrushSettings { Opacity = 1, AntiAlias = AntiAliasing },
-            Points = [.. _selectionContours[0]],
-            Holes = _selectionContours.Count > 1
-                ? _selectionContours.Skip(1).Select(c => c.ToList()).ToList()
-                : null,
+            Points = [.. contours[0]],
+            Holes = contours.Count > 1 ? contours.Skip(1).ToList() : null,
             Label = label,
         };
         if (PrepareClipForSelection() is { } clip) stroke.ClipId = clip.Id;

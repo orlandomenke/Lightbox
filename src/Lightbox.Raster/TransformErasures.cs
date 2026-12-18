@@ -75,10 +75,17 @@ public static class TransformErasures
     /// <see cref="TransformOps.MajorityInside"/>'s own special case.
     /// </para>
     /// </remarks>
+    /// <param name="origin">
+    /// Where the mask's top-left pixel sits in stroke coordinates: the paper's
+    /// corner, <c>(Scene.Left, Scene.Top)</c>. A selection mask is in surface
+    /// pixels and the strokes are not; on paper grown left or up the two
+    /// differ, and read as one the region found the ink the grown distance
+    /// away from what it was drawn round (B515).
+    /// </param>
     public static IReadOnlyList<int> MovingWithin(
-        IReadOnlyList<Stroke> strokes, bool[] mask, int w, int h)
+        IReadOnlyList<Stroke> strokes, bool[] mask, int w, int h, SKPointI origin = default)
     {
-        var reading = new RegionReading(strokes, mask, w, h);
+        var reading = new RegionReading(strokes, mask, w, h, origin);
         var moving = new List<int>();
         for (var i = 0; i < strokes.Count; i++)
         {
@@ -119,15 +126,18 @@ public static class TransformErasures
         private readonly int _w;
         private readonly int _h;
         private readonly MaskIndex _index;
+        private readonly SKPointI _origin;
         private readonly Dictionary<Stroke, bool> _inkVerdicts = [];
         private SKRectI[]? _erasureReach;
 
-        public RegionReading(IReadOnlyList<Stroke> strokes, bool[] mask, int w, int h)
+        /// <param name="origin">The mask's top-left in stroke coordinates — see <see cref="MovingWithin"/>.</param>
+        public RegionReading(IReadOnlyList<Stroke> strokes, bool[] mask, int w, int h, SKPointI origin = default)
         {
             _strokes = strokes;
             _mask = mask;
             _w = w;
             _h = h;
+            _origin = origin;
             _index = MaskIndex.Of(mask, w, h);
             _erasures = StrokePicker.ErasurePositions(strokes);
             for (var i = 0; i < strokes.Count; i++) _positions[strokes[i]] = i;
@@ -231,7 +241,7 @@ public static class TransformErasures
         private (bool Inside, bool Outside, bool Any) AcrossGroup(Stroke stroke, StrokeGroup group)
         {
             if (_groupVerdicts.TryGetValue(stroke, out var known)) return known;
-            var within = new RegionReading(group.Strokes, _mask, _w, _h);
+            var within = new RegionReading(group.Strokes, _mask, _w, _h, _origin);
             bool inside = false, outside = false, any = false;
             for (var i = 0; i < group.Strokes.Count; i++)
             {
@@ -318,10 +328,12 @@ public static class TransformErasures
         private bool RenderAndRead(int position, Stroke stroke)
         {
             if (BrushEngine.ReachBounds(stroke) is not { } reach) return false;
+            // The reach is in stroke coordinates and the index in mask pixels.
+            reach.Offset(-_origin.X, -_origin.Y);
             if (_index.Within(reach) is not { } box) return false;
 
             using var ink = FrameRasterizer.Rasterize(
-                [stroke], box.Width, box.Height, origin: new SKPointI(box.Left, box.Top));
+                [stroke], box.Width, box.Height, origin: new SKPointI(box.Left + _origin.X, box.Top + _origin.Y));
             var faintest = FaintestInkFor(stroke);
             // Read straight off the pixels — Rasterize makes Rgba8888, alpha
             // fourth — rather than a GetPixel per pixel over the footprint.
@@ -334,7 +346,7 @@ public static class TransformErasures
                     if (bytes[(y * rowBytes) + (x * 4) + 3] < faintest) continue;
                     int px = box.Left + x, py = box.Top + y;
                     if (!_mask[(py * _w) + px]) continue;
-                    if (InkErasedAt(position, px, py)) continue;
+                    if (InkErasedAt(position, px + _origin.X, py + _origin.Y)) continue;
                     return true;
                 }
             }
@@ -395,8 +407,8 @@ public static class TransformErasures
 
         private bool InsideMask(double x, double y)
         {
-            var px = (int)Math.Round(x);
-            var py = (int)Math.Round(y);
+            var px = (int)Math.Round(x) - _origin.X;
+            var py = (int)Math.Round(y) - _origin.Y;
             return px >= 0 && px < _w && py >= 0 && py < _h && _mask[(py * _w) + px];
         }
     }

@@ -173,7 +173,7 @@ public partial class CanvasControl
             using var pens = new OverlayStyle.Pens(scale);
             using var mirror = new SKPath();
             using var spokes = new SKPath();
-            foreach (var l in SymmetryAxisGizmo.Lines(axis, new SKRect(0, 0, view.DocW, view.DocH)))
+            foreach (var l in SymmetryAxisGizmo.Lines(axis, Page))
             {
                 var path = l.IsMirror ? mirror : spokes;
                 path.MoveTo(l.From);
