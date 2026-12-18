@@ -14,3 +14,8 @@ The owner chose against the recommendation. Unity notices the change when its
 window regains focus, which is the switch the artist makes anyway, so a CLI
 connection would buy little. The design doc's "A live connection to the Unity
 Editor" stays in *What is deliberately not in this*.
+
+**Reversed 2026-12-02, superseded by Q321.** The same day, the owner asked for a
+live link to an open Editor after all. Q321 chose a refresh after every write,
+through Unity's CLI, whenever an Editor is found. That is close to this
+question's "Nudge Unity on write" row.

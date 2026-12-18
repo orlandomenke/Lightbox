@@ -186,6 +186,7 @@ listed, so adding one is a visible decision (A1). What was found on
 | `src/Lightbox.Ai/*Artist.cs` | the configured AI provider | yes — an AI action |
 | `src/Lightbox.Ai/Mcp/*` | a configured MCP server | yes — an AI action |
 | `src/Lightbox.Ai/Cli/ProcessCliRunner.cs` (via `ClaudeCliArtist`) | Anthropic, through the `claude` CLI under its own signed-in account — a third-party program the scanner cannot see inside; launched with no API key or base URL and its non-essential traffic off | yes — an AI action |
+| `src/Lightbox.App/Services/UnityEditorLink.cs` | the local Unity Editor open on the linked game, through Unity's own `unity` CLI (Q321) — a third-party program the scanner cannot see inside; launched with its update check off and Lightbox's provider keys removed from its environment; sends only `status` and the fixed menu item *Assets/Refresh*, never code | yes — it runs after a write into the game the artist pressed |
 | `src/Lightbox.App/Services/GoogleFontSource.cs` | Google's font catalogue and CSS | yes — the font browser (verify: does opening it fetch, or choosing a font?) |
 | `src/Lightbox.App/Services/WebImageDrop.cs` | the URL of an image dropped from a browser | yes — a drop |
 
@@ -263,7 +264,7 @@ root.
     "A": ["src/Lightbox.Ai/*", "src/Lightbox.Mcp/*", "src/Lightbox.App/Services/DiagnosticLog.cs", "src/Lightbox.App/Services/WebImageDrop.cs", "src/Lightbox.App/Services/GoogleFontSource.cs", "src/Lightbox.App/ViewModels/ConfiguredArtist.cs", "src/Lightbox.App/ViewModels/MainViewModel.Ai.cs", "src/Lightbox.App/Views/ConfigureWindow.axaml*"],
     "L": ["src/Lightbox.Import/*", "*.csproj", "Directory.Build.props", "LICENSE*", "CONTRIBUTING.md", "src/Lightbox.App/Assets/*"],
     "W": ["src/Lightbox.Core/Serialization/*", "src/Lightbox.Core/Projects/*", "src/Lightbox.Core/Documents/*", "src/Lightbox.App/Services/*Autosave*", "tests/*/Fixtures/*"],
-    "S": ["src/Lightbox.Mcp/*", "src/Lightbox.Import/*", "src/Lightbox.App/Services/VideoExporter.cs", "src/Lightbox.App/Services/VideoReferenceImporter.cs", "src/Lightbox.App/Services/FileReveal.cs", ".github/*", ".githooks/*", ".claude/hooks/*", ".claude/settings.json"]
+    "S": ["src/Lightbox.Mcp/*", "src/Lightbox.Import/*", "src/Lightbox.App/Services/VideoExporter.cs", "src/Lightbox.App/Services/VideoReferenceImporter.cs", "src/Lightbox.App/Services/FileReveal.cs", "src/Lightbox.App/Services/UnityEditorLink.cs", ".github/*", ".githooks/*", ".claude/hooks/*", ".claude/settings.json"]
   },
   "ai_pair_paths": ["src/Lightbox.Ai/*", "src/Lightbox.Mcp/*", "src/Lightbox.App/ViewModels/ConfiguredArtist.cs", "src/Lightbox.App/ViewModels/MainViewModel.Ai.cs"],
   "performance_critical_paths": ["src/Lightbox.Raster/*", "src/Lightbox.App/Rendering/*", "src/Lightbox.App/Services/RenderReport.cs", "src/Lightbox.App/ViewModels/MainViewModel.Painting.cs", "src/Lightbox.App/ViewModels/MainViewModel.Rendering.cs"],
@@ -280,7 +281,8 @@ root.
     "src/Lightbox.Ai/Cli/ProcessCliRunner.cs",
     "src/Lightbox.App/Services/VideoExporter.cs",
     "src/Lightbox.App/Services/VideoReferenceImporter.cs",
-    "src/Lightbox.App/Services/FileReveal.cs"
+    "src/Lightbox.App/Services/FileReveal.cs",
+    "src/Lightbox.App/Services/UnityEditorLink.cs"
   ],
   "egress_allowlist": [
     "src/Lightbox.Ai/",

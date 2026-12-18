@@ -24,9 +24,14 @@ public class GameWriteBackDialogTests : IDisposable
         try { Directory.Delete(_backups, recursive: true); } catch (DirectoryNotFoundException) { }
     }
 
-    private GameWriteBackDialog Dialog(Doc doc, string? root, Action? written = null)
+    private GameWriteBackDialog Dialog(Doc doc, string? root, Action? written = null, IUnityEditorLink? unity = null)
     {
-        var d = new GameWriteBackDialog(doc, root, written ?? (() => { })) { BackupDirectory = _backups };
+        // Never the real CLI here: a machine with Unity open must not change what the suite sees.
+        var d = new GameWriteBackDialog(doc, root, written ?? (() => { }))
+        {
+            BackupDirectory = _backups,
+            EditorLink = unity ?? new RecordingEditorLink(),
+        };
         d.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         return d;
@@ -106,7 +111,8 @@ public class GameWriteBackDialogTests : IDisposable
         var cell = OnCanvas(doc, 201);
         Fill(doc, 0, SKRectI.Create(cell.Left, cell.Top, cell.Width / 2, cell.Height), Ink);
         var written = 0;
-        var d = Dialog(doc, p.Root, () => written++);
+        var unity = new RecordingEditorLink(UnityRefreshOutcome.Refreshed);
+        var d = Dialog(doc, p.Root, () => written++, unity);
         await d.Preview();
 
         var row = Find<Control>(d, "CleanupRow");
@@ -139,6 +145,9 @@ public class GameWriteBackDialogTests : IDisposable
         Assert.False(row.IsVisible);
         Assert.True(Find<Button>(d, "WriteButton").IsEnabled, Find<TextBlock>(d, "StatusText").Text);
         Assert.Contains("transparent", Find<TextBlock>(d, "StatusText").Text);
+        // Making it transparent is a write into the game, so Unity is told (Q321).
+        Assert.Equal([p.Root], unity.Refreshed);
+        Assert.Contains(UnityRefresh.Done.Said!, Find<TextBlock>(d, "StatusText").Text);
     }
 
     [AvaloniaFact]
@@ -288,6 +297,82 @@ public class GameWriteBackDialogTests : IDisposable
         Assert.False(Find<Button>(d, "WriteButton").IsEnabled);
         await d.WriteBack();
         Assert.Equal(before, Bytes(p, "Assets/Hero.png"));
+    }
+
+    // ---- the open Unity Editor (Q321) ---------------------------------------------
+
+    [AvaloniaFact]
+    public async Task AWriteBackRefreshesTheOpenUnityEditorOnTheGameAndSaysSo()
+    {
+        using var p = Hero();
+        var doc = Open(p);
+        Fill(doc, 0, OnCanvas(doc, 201), Ink);
+        var unity = new RecordingEditorLink(UnityRefreshOutcome.Refreshed);
+        var d = Dialog(doc, p.Root, unity: unity);
+        await d.Preview();
+
+        await d.WriteBack();
+
+        Assert.Equal([p.Root], unity.Refreshed);
+        var said = Find<TextBlock>(d, "StatusText").Text!;
+        Assert.Contains("Hero_1", said);
+        Assert.Contains(UnityRefresh.Done.Said!, said);
+    }
+
+    [AvaloniaFact]
+    public async Task WithNoUnityEditorTheWriteBackSaysNothingAboutUnity()
+    {
+        using var p = Hero();
+        var doc = Open(p);
+        Fill(doc, 0, OnCanvas(doc, 201), Ink);
+        var unity = new RecordingEditorLink(UnityRefreshOutcome.NoEditor);
+        var d = Dialog(doc, p.Root, unity: unity);
+        await d.Preview();
+
+        await d.WriteBack();
+
+        Assert.Single(unity.Refreshed);
+        Assert.DoesNotContain("Unity", Find<TextBlock>(d, "StatusText").Text!);
+    }
+
+    [AvaloniaFact]
+    public async Task ARefusedRefreshIsSaidBesideTheWriteNotInPlaceOfIt()
+    {
+        using var p = Hero();
+        var doc = Open(p);
+        Fill(doc, 0, OnCanvas(doc, 201), Ink);
+        var d = Dialog(doc, p.Root, unity: new RecordingEditorLink(UnityRefreshOutcome.Failed));
+        await d.Preview();
+
+        await d.WriteBack();
+
+        var said = Find<TextBlock>(d, "StatusText").Text!;
+        Assert.Contains("Hero_1", said);
+        Assert.Contains("the Editor said no", said);
+    }
+
+    [AvaloniaFact]
+    public async Task NothingWrittenMeansUnityIsNotAsked()
+    {
+        using var p = Hero();
+        var doc = Open(p);
+        Fill(doc, 0, OnCanvas(doc, 201), Ink);
+        var unity = new RecordingEditorLink(UnityRefreshOutcome.Refreshed);
+        var d = Dialog(doc, p.Root, unity: unity);
+        await d.Preview();
+        Find<TextBox>(d, "RootBox").Text = p.Root + "-elsewhere";   // withdraws the plan
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        await d.WriteBack();
+
+        Assert.Empty(unity.Refreshed);
+    }
+
+    [Fact]
+    public void TheApplicationsDialogUsesTheRealEditorLinkByDefault()
+    {
+        // The seam above is for tests; left alone, the dialog reaches Unity.
+        Assert.IsType<UnityCliEditorLink>(GameWriteBackDialog.DefaultEditorLink);
     }
 
     // ---- where it is reached ------------------------------------------------------

@@ -13,9 +13,13 @@ namespace Lightbox.App.Tests;
 /// </summary>
 public class NewGameClipDialogTests
 {
-    private static NewGameClipDialog Dialog(string? root, Func<NewGameClipRequest, Task<NewGameClipResult>>? create = null)
+    private static NewGameClipDialog Dialog(string? root, Func<NewGameClipRequest, Task<NewGameClipResult>>? create = null,
+        IUnityEditorLink? unity = null)
     {
-        var d = new NewGameClipDialog(root, create ?? (r => Task.FromResult(GameClipCreate.Create(root!, r))));
+        var d = new NewGameClipDialog(root, create ?? (r => Task.FromResult(GameClipCreate.Create(root!, r))))
+        {
+            EditorLink = unity ?? new RecordingEditorLink(),
+        };
         d.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         return d;
@@ -98,6 +102,34 @@ public class NewGameClipDialogTests
     }
 
     [AvaloniaFact]
+    public async Task CreatingAClipRefreshesTheOpenUnityEditorSoTheClipIsThereAtOnce()
+    {
+        // A new clip is a write into the game too (Q321: the refresh follows the write).
+        using var p = Game();
+        var unity = new RecordingEditorLink(UnityRefreshOutcome.Refreshed);
+        var d = Dialog(p.Root, unity: unity);
+        Type(d, "FolderBox", "Assets/Hero");
+
+        await d.Create();
+
+        Assert.NotNull(d.Created);
+        Assert.Equal([p.Root], unity.Refreshed);
+    }
+
+    [AvaloniaFact]
+    public async Task AFailedCreateDoesNotAskUnity()
+    {
+        using var p = Game();
+        var unity = new RecordingEditorLink(UnityRefreshOutcome.Refreshed);
+        var d = Dialog(p.Root, _ => throw new GameWriteBackException("the disk is full"), unity);
+        Type(d, "FolderBox", "Assets/Hero");
+
+        await d.Create();
+
+        Assert.Empty(unity.Refreshed);
+    }
+
+    [AvaloniaFact]
     public async Task AFailedCreateSaysWhyAndStaysOpen()
     {
         using var p = Game();
@@ -119,7 +151,7 @@ public class NewGameClipDialogTests
         var doc = Create(p);
         Ink(doc, 0, 0);
         var backups = Path.Combine(Path.GetTempPath(), "lightbox-ngc-" + Guid.NewGuid().ToString("N"));
-        var d = new GameWriteBackDialog(doc, p.Root, () => { }) { BackupDirectory = backups };
+        var d = new GameWriteBackDialog(doc, p.Root, () => { }) { BackupDirectory = backups, EditorLink = new RecordingEditorLink() };
         d.Show();
         try
         {
