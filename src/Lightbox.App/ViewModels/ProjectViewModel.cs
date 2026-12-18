@@ -326,6 +326,14 @@ public sealed partial class ProjectRow : ObservableObject
 
     public bool HasDesignation => Designation.Length > 0;
 
+    /// <summary>Re-announce what kind of row this is — after its template hint moved.</summary>
+    internal void RefreshKind()
+    {
+        OnPropertyChanged(nameof(Glyph));
+        OnPropertyChanged(nameof(Designation));
+        OnPropertyChanged(nameof(HasDesignation));
+    }
+
     /// <summary>
     /// The production status, mirrored from the manifest so the row can show it.
     /// </summary>
@@ -1623,6 +1631,9 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
                 kept.IsCollapsed = fresh.IsCollapsed;
                 kept.VariantBadge = fresh.VariantBadge;
                 kept.RefreshVariantFacts();
+                // The glyph and designation read the document's template hint,
+                // which changes without the row changing identity.
+                kept.RefreshKind();
                 Rows.Add(kept);
                 return;
             }

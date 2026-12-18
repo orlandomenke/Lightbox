@@ -92,6 +92,66 @@ public sealed class TemplateUiTests : BrushStateIsolated, IDisposable
         Assert.Equal(vm.ActiveTab!.Source!.Id, offered.Id);
     }
 
+    // ---- the open template and its row agree (reported 2026-12-18) --------------
+    //
+    // "I created a file, converted it to a template and renamed it in the
+    // project docker. The template in the project docker gets renamed. But the
+    // open document that is being used as a template does not. It is not
+    // presented as a template nor renamed."
+
+    private static ProjectRow RowOf(MainViewModel vm, DocumentTab tab) =>
+        vm.ProjectDocker.Rows.Single(r => r.Animation?.Id == tab.Source!.Id);
+
+    [AvaloniaFact]
+    public void MarkingATemplateShowsOnItsTabAndItsRowAtOnce()
+    {
+        var vm = Vm();
+        vm.NewProject(_root, "Knight");
+        var tab = vm.ActiveTab!;
+        Assert.False(tab.IsTemplate);
+
+        vm.IsActiveDocumentTemplate = true;
+
+        Assert.True(tab.IsTemplate);
+        // Not only after the next save, which is when the row's hint used to
+        // be written: the row says "template" the moment the document does.
+        Assert.True(RowOf(vm, tab).HasDesignation);
+
+        vm.IsActiveDocumentTemplate = false;
+        Assert.False(tab.IsTemplate);
+        Assert.False(RowOf(vm, tab).HasDesignation);
+    }
+
+    [AvaloniaFact]
+    public void RenamingAnOpenDocumentInTheDockerRenamesItsTab()
+    {
+        var vm = Vm();
+        vm.NewProject(_root, "Knight");
+        vm.IsActiveDocumentTemplate = true;
+        var tab = vm.ActiveTab!;
+
+        Assert.True(vm.ProjectDocker.Rename(RowOf(vm, tab), "Turnaround"));
+
+        Assert.Equal("Turnaround", tab.Source!.Name);
+        Assert.Equal("Turnaround", tab.Title);
+        Assert.StartsWith("Turnaround", tab.DisplayTitle);
+        Assert.True(tab.IsTemplate);
+    }
+
+    [AvaloniaFact]
+    public void RenamingAnOpenDocumentInTheProjectWindowRenamesItsTab()
+    {
+        var vm = Vm();
+        vm.NewProject(_root, "Knight");
+        var tab = vm.ActiveTab!;
+        var window = new ProjectWindowViewModel(
+            vm.ProjectDocker.Project!, () => vm.ProjectDocker.MarkManifestChanged());
+
+        Assert.True(window.Rename(window.Rows.Single(r => r.Document?.Id == tab.Source!.Id), "Turnaround"));
+
+        Assert.Equal("Turnaround", tab.Title);
+    }
+
     // ---- starting from one -----------------------------------------------------
 
     [AvaloniaFact]

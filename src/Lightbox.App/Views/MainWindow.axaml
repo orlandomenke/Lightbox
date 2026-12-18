@@ -1596,6 +1596,12 @@
                             ToolTip.Tip="Part of the open project — saving goes through the project">
                       <TextBlock Text="P" FontSize="{StaticResource TypeHint}" FontWeight="Bold" />
                     </Border>
+                    <!-- A template wears its kind on the tab as it does in the project
+                         panel, so the open document and its row read the same. -->
+                    <Border Classes="projectBadge" IsVisible="{Binding IsTemplate}" VerticalAlignment="Center"
+                            ToolTip.Tip="A template — File ▸ New from template… offers it">
+                      <TextBlock Text="{x:Static vm:DocumentTab.TemplateGlyph}" FontSize="{StaticResource TypeHint}" />
+                    </Border>
                     <Button Content="{Binding DisplayTitle}" Background="Transparent" BorderThickness="0" Padding="11,2"
                             Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ActivateTabCommand}"
                             CommandParameter="{Binding}" />
