@@ -3711,6 +3711,11 @@ test reopens the bug.
   - What replaces it is `TheRetiredEightPointZeroRuntimeHasNotComeBack`, asserting the other direction: a stray `8.0.x` re-added to a solution with no `net8.0` assembly anywhere installs a runtime nothing runs on. It compares against the workflow with **comments stripped**, because the comment explaining the removal necessarily names the removed version and a raw-text search finds the explanation and reports it as the thing it is explaining. Cost: S
   - P2 because it blocks work rather than corrupting art, and today it blocks it only for someone setting up a fresh Linux environment — which is exactly what `.devcontainer` exists for, and exactly the person least able to diagnose a missing-framework error in an unfamiliar repo. See `docs/DESIGN-net10-upgrade.md`.
 
+- [x] **B513** `P3` `project` A document started from a template skips the name question and the folder's stem `evidence: TemplateUiTests, NewFromTemplateInAFolderIsOfferedTheFoldersStem, CancellingTheNameMakesNothingFromTheTemplate, ATemplateMadeOnAFolderIsOfferedTheFoldersStem`
+  - Reported 2026-12-18: "When creating a new file inside a folder, the name prompt pops up with a prefix named after the folder. When selecting a template it does not."
+  - **Cause:** two creation paths outside the rule. File ▸ New from template asked nothing at all and named the copy *template copy*, so it skipped B65's ask-first as well as B107's stem; the project window's New template… asked, but always offered `Template`.
+  - **Fix:** `NewFromTemplateAsync` asks through the docker's `AskName` with `SuggestedNameFromTemplate` — the folder's stem inside a folder, *template copy* outside one — and cancelling makes nothing. `CreateTemplateAsync` offers the stem on a folder row.
+
 - [x] **B211** `P3` `project` `bugs.py new -p P3` is read as an empty priority, so the space-separated form of every flag is refused `evidence: SpaceSeparatedFlagsAreAccepted`
 
 - [x] **B210** `P3` `project` `ratchets.py remeasure` swallows the blank line after the budget, so a re-measured entry loses its formatting `evidence: RemeasureKeepsTheEntryReadable`

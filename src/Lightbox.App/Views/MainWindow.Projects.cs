@@ -625,7 +625,7 @@ public partial class MainWindow
         {
             var item = new MenuItem { Header = reference.Name, [ToolTip.TipProperty] = reference.Path };
             var target = reference;
-            item.Click += (_, _) => _vm.NewFromTemplate(target);
+            item.Click += async (_, _) => { AttachProjectNamePrompt(); await _vm.NewFromTemplateAsync(target); };
             TemplatesMenu.Items.Add(item);
         }
     }

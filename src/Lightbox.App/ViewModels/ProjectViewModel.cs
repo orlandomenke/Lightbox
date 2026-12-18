@@ -2274,6 +2274,15 @@ public sealed partial class ProjectViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// What to offer for a document started from <paramref name="template"/>:
+    /// the folder's stem inside a folder, as for any document (B107), and the
+    /// template's name otherwise — a copy of "walk cycle" is most likely
+    /// another walk cycle.
+    /// </summary>
+    public string SuggestedNameFromTemplate(DocumentRef template) =>
+        TargetFolder is { } folder ? Stem(folder.Name) : $"{template.Name} copy";
+
+    /// <summary>
     /// What goes between a scope's name and the rest of a derived name.
     /// </summary>
     /// <remarks>
